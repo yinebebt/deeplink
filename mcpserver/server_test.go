@@ -141,3 +141,40 @@ func TestListTypes(t *testing.T) {
 		t.Fatalf("list_types = %v, want [redirect]", out.Types)
 	}
 }
+
+func TestTagsSearchAndUpdate(t *testing.T) {
+	t.Parallel()
+	s := newSession(t)
+
+	created := call[createLinkOutput](t, s, "create_link", map[string]any{
+		"url":   "https://go.dev/blog/intro-generics",
+		"title": "An introduction to generics",
+		"tags":  []string{"Go", "#generics"},
+	})
+	call[createLinkOutput](t, s, "create_link", map[string]any{"url": "https://react.dev/", "title": "React", "tags": []string{"web"}})
+
+	tags := call[listTagsOutput](t, s, "list_tags", nil)
+	if len(tags.Tags) != 3 {
+		t.Fatalf("list_tags = %v, want generics, go, web", tags.Tags)
+	}
+
+	found := call[searchLinksOutput](t, s, "search_links", map[string]any{"q": "generic"})
+	if len(found.Links) != 1 || found.Links[0].ShortLink != created.ShortURL {
+		t.Fatalf("search_links(generic) = %+v", found.Links)
+	}
+	found = call[searchLinksOutput](t, s, "search_links", map[string]any{"tags": []string{"go", "generics"}})
+	if len(found.Links) != 1 {
+		t.Fatalf("search_links(tags) = %+v", found.Links)
+	}
+
+	updated := call[deeplink.LinkResponse](t, s, "update_link", map[string]any{
+		"short_id": created.ShortURL,
+		"tags":     []string{"go"},
+	})
+	if len(updated.Tags) != 1 || updated.Tags[0] != "go" || updated.Title != "An introduction to generics" {
+		t.Fatalf("update_link = %+v, want tags [go] and the title kept", updated.Link)
+	}
+	if res := callRaw(t, s, "update_link", map[string]any{"short_id": created.ShortURL, "url": "javascript:alert(1)"}); !res.IsError {
+		t.Fatal("update_link accepted a javascript: URL")
+	}
+}

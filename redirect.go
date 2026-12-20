@@ -21,18 +21,8 @@ func (RedirectProcessor) Process(_ context.Context, payload *Link) error {
 		target = payload.Meta("url")
 	}
 
-	if target == "" {
-		return NewError(fmt.Errorf("missing redirect URL"), http.StatusBadRequest, "url is required")
-	}
-	u, err := url.ParseRequestURI(target)
-	if err != nil {
-		return NewError(err, http.StatusBadRequest, "url must be a valid absolute URL")
-	}
-	// Restrict to http(s): the preview page assigns the destination to
-	// window.location.href, so a javascript:/data: URL would be stored XSS.
-	// Universal/App Links are https; custom schemes need a dedicated processor.
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return NewError(fmt.Errorf("disallowed url scheme %q", u.Scheme), http.StatusBadRequest, "url must use http or https")
+	if _, err := ValidateHTTPURL(target); err != nil {
+		return err
 	}
 
 	payload.URL = target
@@ -44,4 +34,25 @@ func (RedirectProcessor) Process(_ context.Context, payload *Link) error {
 	}
 
 	return nil
+}
+
+// ValidateHTTPURL parses raw as an absolute http(s) URL, or returns a 400
+// [Error]. Other schemes are refused: preview pages assign the destination
+// to window.location.href, so javascript: or data: would be stored XSS.
+func ValidateHTTPURL(raw string) (*url.URL, error) {
+	if raw == "" {
+		return nil, NewError(fmt.Errorf("missing URL"), http.StatusBadRequest, "url is required")
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil {
+		return nil, NewError(err, http.StatusBadRequest, "url must be a valid absolute URL")
+	}
+	// Universal/App Links are https; custom schemes need a dedicated processor.
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, NewError(fmt.Errorf("disallowed url scheme %q", u.Scheme), http.StatusBadRequest, "url must use http or https")
+	}
+	if u.Host == "" {
+		return nil, NewError(fmt.Errorf("missing host"), http.StatusBadRequest, "url must be a valid absolute URL")
+	}
+	return u, nil
 }

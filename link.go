@@ -5,20 +5,22 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // ListCap bounds a [Service.List] across all types.
 const ListCap = 500
 
 // Create runs the processor for link.Type, stores the link, and returns its
-// short URL.
+// short URL. For a [Unique] type whose URL is already saved, it returns the
+// existing short URL and [ErrExists] without saving.
 func (s *Service) Create(ctx context.Context, link *Link) (string, error) {
-	processor := s.registry.Get(link.Type)
-	if processor == nil {
-		return "", ErrInvalidType
-	}
-	if err := processor.Process(ctx, link); err != nil {
+	existing, err := s.Prepare(ctx, link)
+	if err != nil {
 		return "", err
+	}
+	if existing != "" {
+		return existing, ErrExists
 	}
 
 	shortURL, err := s.shortenURL(ctx, link)
@@ -29,6 +31,32 @@ func (s *Service) Create(ctx context.Context, link *Link) (string, error) {
 		return "", NewError(err, http.StatusInternalServerError, "failed to shorten URL")
 	}
 	return shortURL, nil
+}
+
+// Prepare runs the processor and normalizes tags without saving. For a
+// [Unique] type it also returns the short URL already saved for the URL.
+func (s *Service) Prepare(ctx context.Context, link *Link) (existing string, err error) {
+	processor := s.registry.Get(link.Type)
+	if processor == nil {
+		return "", ErrInvalidType
+	}
+	if err := processor.Process(ctx, link); err != nil {
+		return "", err
+	}
+	if link.Tags, err = NormalizeTags(link.Tags); err != nil {
+		return "", err
+	}
+
+	if u, ok := processor.(Unique); ok && u.UniqueByURL() {
+		found, _, err := s.Search(ctx, Query{Type: link.Type, URL: link.URL, Limit: 1})
+		if err != nil {
+			return "", err
+		}
+		if len(found) > 0 {
+			return found[0].ShortLink, nil
+		}
+	}
+	return "", nil
 }
 
 // Get returns a link with its short URL and click count. A soft-deleted link
@@ -72,6 +100,66 @@ func (s *Service) List(ctx context.Context, linkType string, limit int) ([]LinkR
 		out = append(out, batch...)
 	}
 	return out, nil
+}
+
+// reprocess re-runs the processor after a patch, and refuses to move a
+// [Unique] link onto a URL another link already has.
+func (s *Service) reprocess(ctx context.Context, link *Link, shortID, prevURL string) error {
+	processor := s.registry.Get(link.Type)
+	if processor == nil {
+		return ErrInvalidType
+	}
+	if err := processor.Process(ctx, link); err != nil {
+		return err
+	}
+	u, ok := processor.(Unique)
+	if !ok || !u.UniqueByURL() || link.URL == prevURL {
+		return nil
+	}
+	found, _, err := s.Search(ctx, Query{Type: link.Type, URL: link.URL, Limit: 2})
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		if f.ShortID != shortID {
+			return ErrExists
+		}
+	}
+	return nil
+}
+
+// Update applies patch to a live link. Changing the URL or metadata runs
+// the processor again.
+func (s *Service) Update(ctx context.Context, shortID string, patch LinkPatch) (LinkResponse, error) {
+	shortID = strings.TrimPrefix(shortID, s.config.BaseURL)
+
+	link, err := s.config.Store.Get(ctx, shortID)
+	if err != nil || link.DeletedAt != "" {
+		return LinkResponse{}, ErrNotFound
+	}
+
+	prevURL := link.URL
+	patch.applyTo(link)
+	if patch.reprocess() {
+		if err := s.reprocess(ctx, link, shortID, prevURL); err != nil {
+			return LinkResponse{}, err
+		}
+	}
+	if link.Tags, err = NormalizeTags(link.Tags); err != nil {
+		return LinkResponse{}, err
+	}
+	link.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	if err := s.config.Store.Save(ctx, shortID, link); err != nil {
+		return LinkResponse{}, NewError(err, http.StatusInternalServerError, "failed to update link")
+	}
+
+	clicks, _ := s.config.Store.Clicks(ctx, shortID)
+	return LinkResponse{
+		Link:      link,
+		ShortLink: s.config.BaseURL + shortID,
+		Clicks:    clicks,
+	}, nil
 }
 
 // Stats returns click analytics for a link. A soft-deleted link is

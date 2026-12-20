@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // Service holds configuration, processors, and templates. Create with [New].
@@ -73,30 +73,24 @@ func (s *Service) Close() error {
 	return nil
 }
 
-// loadTemplates loads HTML templates from dir. Missing files are skipped;
-// the corresponding handler falls back to a 302 redirect.
+// loadTemplates loads every *.html in dir, keyed by name without extension.
+// link and preview serve every type; <type> serves only that type.
 func loadTemplates(dir string) (map[string]*template.Template, error) {
+	templates := map[string]*template.Template{}
 	if dir == "" {
-		return map[string]*template.Template{}, nil
+		return templates, nil
 	}
 
-	files := map[string]string{
-		"link":    "link.html",
-		"preview": "preview.html",
+	paths, err := filepath.Glob(filepath.Join(dir, "*.html"))
+	if err != nil {
+		return nil, err
 	}
-
-	templates := make(map[string]*template.Template, len(files))
-	for name, file := range files {
-		path := filepath.Join(dir, file)
-		if _, err := os.Stat(path); err != nil {
-			continue
-		}
+	for _, path := range paths {
 		tmpl, err := template.ParseFiles(path)
 		if err != nil {
 			return nil, err
 		}
-		templates[name] = tmpl
+		templates[strings.TrimSuffix(filepath.Base(path), ".html")] = tmpl
 	}
-
 	return templates, nil
 }

@@ -35,9 +35,9 @@ type Config struct {
 	// Matching requests get a 404 instead of a store lookup.
 	SkipPaths []string
 
-	// TemplateDir is the directory containing link.html and preview.html.
-	// If empty or if a template file is missing, the preview handler
-	// falls back to a 302 redirect.
+	// TemplateDir holds link.html and preview.html, plus <type>.html for
+	// [PageBuilder] types. Without link.html or preview.html, previews fall
+	// back to a 302 redirect.
 	TemplateDir string
 
 	// AllowedOrigins for CORS. Empty means no CORS headers.

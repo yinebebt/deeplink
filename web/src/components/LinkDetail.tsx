@@ -110,7 +110,7 @@ export function LinkDetail({ link, onEdit, onDelete, onClose }: Props) {
           {link.short_link}
         </a>
         <button type="button" className="btn btn-ghost" onClick={copy}>
-          {copied ? "Copied!" : "Copy"}
+          {copied ? "Copied ✓" : "Copy"}
         </button>
       </div>
 

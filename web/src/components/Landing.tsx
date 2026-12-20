@@ -51,12 +51,20 @@ const FEATURES = [
     body: "Every link serves a preview page with Open Graph, Twitter Card, and fediverse tags, so shares render clean in any feed.",
   },
   {
+    title: "Save and find links",
+    body: "Keep links worth coming back to. Title, description and image fill in from the page; find any of them again by word or #tag.",
+  },
+  {
+    title: "Public collections",
+    body: "Share a tag as a public page with its own short link and preview card. Links you tag later show up on it by themselves.",
+  },
+  {
     title: "Click analytics",
     body: "Every visit is captured off the redirect path — clicks by platform, referrer, and day, with no third-party tracker.",
   },
   {
     title: "Built for AI agents",
-    body: "An MCP server exposes links as tools, so Claude or any MCP client can create, list, and inspect links on your behalf.",
+    body: "An MCP server exposes links as tools, so Claude or any MCP client can save, search, tag, and inspect links for you.",
   },
   {
     title: "Keys that rotate",
@@ -96,7 +104,7 @@ export default function Landing() {
             <h1 className="lp-title">Short links that open the right app.</h1>
             <p className="lp-lede">
               Self-hostable deep links for Go — store fallback, social previews,
-              click analytics, and an MCP server for AI agents.
+              click analytics, a searchable link library, and an MCP server for AI agents.
             </p>
           </div>
           <div className="lp-terminal" aria-hidden="true">
@@ -155,7 +163,7 @@ export default function Landing() {
         <Reveal delay={120}>
           <div className="lp-cta">
             <a className="btn btn-primary btn-lg" href="#/app">
-              Try the live demo
+              Open the dashboard
             </a>
             <a className="btn btn-lg" href={GITHUB} target="_blank" rel="noreferrer noopener">
               View on GitHub

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { LinkDraft } from "../types";
+import { TagInput } from "./TagInput";
 
 interface Props {
   initial?: LinkDraft;
@@ -7,6 +8,8 @@ interface Props {
   busy?: boolean;
   error?: string | null;
   types?: string[];
+  tagSuggestions?: string[];
+  publicTags?: string[];
   onSubmit: (draft: LinkDraft) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -44,7 +47,17 @@ function hasAdvancedValues(d: LinkDraft): boolean {
   );
 }
 
-export function LinkForm({ initial, mode, busy, error, types, onSubmit, onCancel }: Props) {
+export function LinkForm({
+  initial,
+  mode,
+  busy,
+  error,
+  types,
+  tagSuggestions,
+  publicTags,
+  onSubmit,
+  onCancel,
+}: Props) {
   const [draft, setDraft] = useState<LinkDraft>(
     initial ?? { ...CREATE_DEFAULTS },
   );
@@ -112,6 +125,16 @@ export function LinkForm({ initial, mode, busy, error, types, onSubmit, onCancel
           id="description"
           value={draft.description ?? ""}
           onChange={(e) => update("description", e.target.value)}
+        />
+      </div>
+
+      <div className="form-group">
+        <label>Tags</label>
+        <TagInput
+          value={draft.tags ?? []}
+          onChange={(tags) => update("tags", tags)}
+          suggestions={tagSuggestions}
+          publicTags={publicTags}
         />
       </div>
 

@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { LinkForm } from "./LinkForm";
 import { LinkRow } from "./LinkRow";
 import { LinkDetail } from "./LinkDetail";
-import { createLink, deleteLink, listLinks, listTypes, updateLink } from "../api";
+import { Modal } from "./Modal";
+import { createLink, deleteLink, listLinks, listTags, listTypes, updateLink } from "../api";
+import { RESOURCES_VIEW_TYPES } from "../collections";
+import { useApiKey } from "../useApiKey";
+import { DEMO_LINKS, Demo } from "./Demo";
+import { buildPatch } from "../patch";
 import type { LinkDraft, LinkResponse } from "../types";
 
 type Modal =
@@ -13,32 +18,10 @@ type Modal =
   | { kind: "edit"; link: LinkResponse }
   | { kind: "delete"; link: LinkResponse };
 
-const PATCH_KEYS = [
-  "url",
-  "title",
-  "description",
-  "image_url",
-  "image_width",
-  "image_height",
-  "image_alt",
-  "og_type",
-  "locale",
-] as const satisfies readonly (keyof LinkDraft)[];
-
-// Only changed fields — empty strings in a full draft would clear untouched values.
-function buildPatch(link: LinkResponse, draft: LinkDraft): Partial<LinkDraft> {
-  const patch: Partial<LinkDraft> = {};
-  for (const key of PATCH_KEYS) {
-    if (draft[key] !== link[key]) {
-      Object.assign(patch, { [key]: draft[key] });
-    }
-  }
-  return patch;
-}
-
 export default function Dashboard() {
   const [links, setLinks] = useState<LinkResponse[]>([]);
   const [types, setTypes] = useState<string[]>([]);
+  const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -50,7 +33,7 @@ export default function Dashboard() {
     setError(null);
     try {
       const data = await listLinks();
-      setLinks(data);
+      setLinks(data.filter((l) => !RESOURCES_VIEW_TYPES.has(l.type ?? "")));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -58,10 +41,18 @@ export default function Dashboard() {
     }
   }, []);
 
+  const apiKey = useApiKey();
+
   useEffect(() => {
+    if (!apiKey) {
+      setLinks([]);
+      setLoading(false);
+      return;
+    }
     void reload();
-    listTypes().then(setTypes, () => {});
-  }, [reload]);
+    listTypes().then((t) => setTypes(t.filter((x) => !RESOURCES_VIEW_TYPES.has(x))), () => {});
+    listTags().then((t) => setTagSuggestions(t.map((x) => x.tag)), () => {});
+  }, [reload, apiKey]);
 
   const totalClicks = links.reduce((sum, l) => sum + l.clicks, 0);
 
@@ -124,10 +115,21 @@ export default function Dashboard() {
     }
   };
 
+  if (!apiKey) {
+    return (
+      <main>
+        <div className="toolbar">
+          <ApiKeyInput />
+        </div>
+        <Demo collection={DEMO_LINKS} noun="short links" />
+      </main>
+    );
+  }
+
   return (
     <main>
       <p className="subtitle">
-        {loading ? "loading…" : `${links.length} links · ${totalClicks} clicks`}
+        {loading ? "loading…" : `${links.length} ${links.length === 1 ? "link" : "links"} · ${totalClicks} ${totalClicks === 1 ? "click" : "clicks"}`}
       </p>
 
       {error && <div className="error-banner">{error}</div>}
@@ -185,6 +187,7 @@ export default function Dashboard() {
             busy={busy}
             error={modalError}
             types={types}
+            tagSuggestions={tagSuggestions}
             onSubmit={handleCreate}
             onCancel={closeModal}
           />
@@ -210,6 +213,7 @@ export default function Dashboard() {
             error={modalError}
             types={types}
             initial={modal.link}
+            tagSuggestions={tagSuggestions}
             onSubmit={handleEdit}
             onCancel={closeModal}
           />
@@ -244,34 +248,5 @@ export default function Dashboard() {
         </Modal>
       )}
     </main>
-  );
-}
-
-function Modal({
-  title,
-  children,
-  onClose,
-  wide,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-  wide?: boolean;
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className={`modal ${wide ? "wide" : ""}`} onClick={(e) => e.stopPropagation()}>
-        <h2>{title}</h2>
-        {children}
-      </div>
-    </div>
   );
 }

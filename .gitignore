@@ -12,7 +12,7 @@ seed.sh
 /cmd/deeplink/deeplink
 /example/custom/custom
 
-# Dashboard SPA (this branch)
+# Dashboard SPA (web/)
 /web/node_modules
 /web/dist
 /web/*.log

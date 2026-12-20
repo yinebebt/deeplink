@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" prefix="og: http://ogp.me/ns#">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,follow">
+    <link rel="canonical" href="{{.ShortURL}}">
+    <link rel="alternate" type="application/json" href="{{.ShortURL}}?format=json">
+    <title>{{.Title}}</title>
+    {{with .Description}}<meta name="description" content="{{.}}">{{end}}
+
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{.ShortURL}}">
+    <meta property="og:title" content="{{.Title}}">
+    <meta property="og:description" content="{{with .Description}}{{.}}{{else}}{{len .Items}} links{{end}}">
+    {{with .SiteName}}<meta property="og:site_name" content="{{.}}">{{end}}
+    {{with .Locale}}<meta property="og:locale" content="{{.}}">{{end}}
+    {{with .ImageURL}}<meta property="og:image" content="{{.}}">{{end}}
+
+    <meta name="twitter:card" content="{{if .ImageURL}}summary_large_image{{else}}summary{{end}}">
+    <meta name="twitter:title" content="{{.Title}}">
+    <meta name="twitter:description" content="{{with .Description}}{{.}}{{else}}{{len .Items}} links{{end}}">
+    {{with .ImageURL}}<meta name="twitter:image" content="{{.}}">{{end}}
+    {{with .TwitterSite}}<meta name="twitter:site" content="{{.}}">{{end}}
+
+    <style>
+        :root {
+            --bg: #fafafa; --text: #18181b; --muted: #52525b; --dim: #71717a;
+            --line: #e4e4e7; --link: #1d4ed8;
+            color-scheme: light dark;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #1f1f23; --text: #fafafa; --muted: #c7c7cc; --dim: #8e8e96;
+                --line: #3f3f47; --link: #60a5fa;
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: var(--bg); color: var(--text);
+            font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        main { max-width: 720px; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+        header { margin-bottom: 2rem; }
+        h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 .5rem; }
+        header p { color: var(--muted); margin: 0 0 .75rem; }
+        .count { color: var(--dim); font-size: .875rem; }
+        ol { list-style: none; margin: 0; padding: 0; }
+        li { padding: 1rem 0; border-top: 1px solid var(--line); }
+        li a { color: var(--text); font-weight: 600; text-decoration: none; }
+        li a:hover { color: var(--link); }
+        .meta { font-size: .8125rem; color: var(--dim); margin: .15rem 0 .35rem; }
+        .desc { color: var(--muted); font-size: .9375rem; margin: 0 0 .4rem; }
+        .empty { color: var(--dim); }
+        footer { margin-top: 2.5rem; font-size: .8125rem; color: var(--dim); }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>{{.Title}}</h1>
+        {{with .Description}}<p>{{.}}</p>{{end}}
+        <div class="count">{{len .Items}} links · {{range $i, $t := .Tags}}{{if $i}} {{end}}#{{$t}}{{end}}</div>
+    </header>
+
+    {{if .Items}}
+    <ol>
+        {{range .Items}}
+        <li>
+            <a href="{{.ShortURL}}">{{.Title}}</a>
+            <div class="meta">{{.Domain}}</div>
+            {{with .Description}}<p class="desc">{{.}}</p>{{end}}
+        </li>
+        {{end}}
+    </ol>
+    {{else}}
+    <p class="empty">Nothing here yet.</p>
+    {{end}}
+
+    <footer>{{with .SiteName}}{{.}} · {{end}}shared with deeplink</footer>
+</main>
+</body>
+</html>

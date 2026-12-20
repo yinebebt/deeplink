@@ -34,6 +34,9 @@ type Link struct {
 	// Empty falls back to Config.Locale.
 	Locale string `json:"locale,omitempty"`
 
+	// Tags are normalized by [NormalizeTags].
+	Tags []string `json:"tags,omitempty"`
+
 	// ExpiresAt is an optional RFC 3339 expiry, in the future at creation.
 	// Once past, the link resolves as not found and is purged. Empty: never.
 	ExpiresAt string `json:"expires_at,omitempty"`

@@ -3,6 +3,7 @@ package deeplink
 import (
 	"context"
 	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -181,6 +182,7 @@ func cloneLink(payload *Link) *Link {
 	}
 
 	cloned := *payload
+	cloned.Tags = slices.Clone(payload.Tags)
 	if payload.Metadata != nil {
 		cloned.Metadata = make(map[string]any, len(payload.Metadata))
 		maps.Copy(cloned.Metadata, payload.Metadata)

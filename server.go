@@ -8,21 +8,26 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // Handler returns an [http.Handler] with the following routes:
 //
-//	POST   /shorten              create a short link
+//	POST   /shorten              create a short link (?dry_run=true: process only)
 //	PATCH  /{shortID}            update mutable fields on an existing link
 //	DELETE /{shortID}            soft-delete a link (grace = [DeleteGracePeriod])
 //	GET    /{shortID}            preview page (or 302 if no template)
 //	GET    /links                full link list across all types (dashboard)
 //	GET    /links/{type}         list links by type
 //	GET    /links/{type}/{shortID} single link with click count
+//	GET    /tags                 tags on live links with counts (?type=)
 //	GET    /types                registered processor type names
 //	GET    /health               health check
+//
+// /links and /links/{type} search instead when given q, tag, type, limit or
+// cursor; the next page's cursor is then in the X-Next-Cursor header.
 //
 // When store URL fields are set in [Config], these are also registered:
 //
@@ -36,6 +41,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /links", s.handleLinkListAll)
 	mux.HandleFunc("GET /links/{type}", s.handleLinkList)
 	mux.HandleFunc("GET /links/{type}/{shortID}", s.handleLinkDetail)
+	mux.HandleFunc("GET /tags", s.handleTags)
 	mux.HandleFunc("GET /types", s.handleTypes)
 	mux.HandleFunc("GET /health", handleHealth)
 
@@ -64,14 +70,41 @@ func (s *Service) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dry, _ := strconv.ParseBool(r.URL.Query().Get("dry_run")); dry {
+		existing, err := s.Prepare(r.Context(), &payload)
+		if err != nil {
+			s.respondError(w, err)
+			return
+		}
+		respondJSON(w, http.StatusOK, dryRunResponse{Link: &payload, ShortURL: existing, Existing: existing != ""})
+		return
+	}
+
 	shortURL, err := s.Create(r.Context(), &payload)
+	if errors.Is(err, ErrExists) {
+		respondJSON(w, http.StatusOK, createResponse{ShortURL: shortURL, Existing: true})
+		return
+	}
 	if err != nil {
 		s.respondError(w, err)
 		return
 	}
 
-	respondJSON(w, http.StatusCreated, map[string]string{"short_url": shortURL})
+	respondJSON(w, http.StatusCreated, createResponse{ShortURL: shortURL})
 	s.config.Logger.Info("link generated", "shortID", strings.TrimPrefix(shortURL, s.config.BaseURL), "type", payload.Type, "duration", time.Since(start).String())
+}
+
+type createResponse struct {
+	ShortURL string `json:"short_url"`
+	Existing bool   `json:"existing,omitempty"`
+}
+
+// dryRunResponse is POST /shorten?dry_run=true: the link as Create would
+// store it, and the existing short URL when a Unique type already has it.
+type dryRunResponse struct {
+	Link     *Link  `json:"link"`
+	ShortURL string `json:"short_url,omitempty"`
+	Existing bool   `json:"existing"`
 }
 
 func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +126,11 @@ func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if payload.DeletedAt != "" {
 		s.config.Logger.Info("preview hidden (soft-deleted)", "shortID", shortID, "deletedAt", payload.DeletedAt)
 		http.NotFound(w, r)
+		return
+	}
+
+	if builder, ok := s.registry.Get(payload.Type).(PageBuilder); ok {
+		s.servePage(w, r, builder, payload)
 		return
 	}
 
@@ -136,6 +174,11 @@ func (s *Service) handleStaticPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, ok := s.registry.Get(payload.Type).(PageBuilder); ok {
+		http.NotFound(w, r) // page types have no app-store interstitial
+		return
+	}
+
 	s.clicks.track(newClickEvent(r, shortID))
 
 	previewData := s.buildPreviewData(payload)
@@ -154,6 +197,40 @@ func (s *Service) handleStaticPreview(w http.ResponseWriter, r *http.Request) {
 
 	writePreviewHTML(w, buf.Bytes())
 	s.config.Logger.Info("preview rendered (no redirect)", "shortID", shortID, "type", payload.Type, "duration", time.Since(start).String())
+}
+
+// servePage renders a [PageBuilder] type with its <type>.html template, or
+// as JSON for ?format=json (not counted as a click).
+func (s *Service) servePage(w http.ResponseWriter, r *http.Request, builder PageBuilder, link *Link) {
+	tmpl := s.templates[link.Type]
+	asJSON := r.URL.Query().Get("format") == "json"
+	if tmpl == nil && !asJSON {
+		s.config.Logger.Warn("page template missing", "type", link.Type, "shortID", link.ShortID)
+		http.NotFound(w, r)
+		return
+	}
+
+	data, err := builder.BuildPage(r.Context(), s, link)
+	if err != nil {
+		s.config.Logger.Error("build page failed", "error", err, "shortID", link.ShortID)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	if asJSON {
+		w.Header().Set("Cache-Control", previewCacheControl)
+		respondJSON(w, http.StatusOK, data)
+		return
+	}
+
+	s.clicks.track(newClickEvent(r, link.ShortID))
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		s.config.Logger.Error("template execution failed", "error", err, "shortID", link.ShortID)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	writePreviewHTML(w, buf.Bytes())
 }
 
 func (s *Service) handleRedirect(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +304,10 @@ func (s *Service) listLinksByType(ctx context.Context, linkType string, limit in
 func (s *Service) handleLinkList(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	linkType := r.PathValue("type")
+	if isSearch(r) {
+		s.handleSearch(w, r, linkType)
+		return
+	}
 
 	out, err := s.listLinksByType(r.Context(), linkType, 0)
 	if err != nil {
@@ -265,6 +346,10 @@ func (s *Service) handleLinkDetail(w http.ResponseWriter, r *http.Request) {
 // types, up to [ListCap] (full list, not a paginated API).
 func (s *Service) handleLinkListAll(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	if isSearch(r) {
+		s.handleSearch(w, r, r.URL.Query().Get("type"))
+		return
+	}
 
 	out, err := s.List(r.Context(), "", 0)
 	if err != nil {
@@ -277,57 +362,6 @@ func (s *Service) handleLinkListAll(w http.ResponseWriter, r *http.Request) {
 	s.config.Logger.Info("links listed (all)", "count", len(out), "duration", time.Since(start).String())
 }
 
-// linkPatch carries optional updates for PATCH /{shortID}. Pointer fields
-// distinguish "omitted" (nil) from "set to zero" (&zero), letting callers
-// clear an existing field by sending an explicit empty value.
-type linkPatch struct {
-	URL         *string        `json:"url,omitempty"`
-	Title       *string        `json:"title,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	ImageURL    *string        `json:"image_url,omitempty"`
-	ImageWidth  *int           `json:"image_width,omitempty"`
-	ImageHeight *int           `json:"image_height,omitempty"`
-	ImageAlt    *string        `json:"image_alt,omitempty"`
-	OGType      *string        `json:"og_type,omitempty"`
-	Locale      *string        `json:"locale,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
-}
-
-// applyTo copies every set field of p onto dst. Type and identity fields
-// (ShortID, CreatedAt, Type) are intentionally not patchable.
-func (p *linkPatch) applyTo(dst *Link) {
-	if p.URL != nil {
-		dst.URL = *p.URL
-	}
-	if p.Title != nil {
-		dst.Title = *p.Title
-	}
-	if p.Description != nil {
-		dst.Description = *p.Description
-	}
-	if p.ImageURL != nil {
-		dst.ImageURL = *p.ImageURL
-	}
-	if p.ImageWidth != nil {
-		dst.ImageWidth = *p.ImageWidth
-	}
-	if p.ImageHeight != nil {
-		dst.ImageHeight = *p.ImageHeight
-	}
-	if p.ImageAlt != nil {
-		dst.ImageAlt = *p.ImageAlt
-	}
-	if p.OGType != nil {
-		dst.OGType = *p.OGType
-	}
-	if p.Locale != nil {
-		dst.Locale = *p.Locale
-	}
-	if p.Metadata != nil {
-		dst.Metadata = p.Metadata
-	}
-}
-
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	shortID := r.PathValue("shortID")
@@ -338,33 +372,19 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	var patch linkPatch
+	var patch LinkPatch
 	if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
 		s.respondError(w, NewError(err, http.StatusBadRequest, "invalid JSON payload"))
 		return
 	}
 
-	payload, err := s.config.Store.Get(r.Context(), shortID)
-	if err != nil || payload.DeletedAt != "" {
-		s.respondError(w, ErrNotFound)
+	link, err := s.Update(r.Context(), shortID, patch)
+	if err != nil {
+		s.respondError(w, err)
 		return
 	}
 
-	patch.applyTo(payload)
-	payload.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-
-	if err := s.config.Store.Save(r.Context(), shortID, payload); err != nil {
-		s.config.Logger.Error("failed to save updated link", "error", err, "shortID", shortID)
-		s.respondError(w, NewError(err, http.StatusInternalServerError, "failed to update link"))
-		return
-	}
-
-	clicks, _ := s.config.Store.Clicks(r.Context(), shortID)
-	respondJSON(w, http.StatusOK, LinkResponse{
-		Link:      payload,
-		ShortLink: s.config.BaseURL + shortID,
-		Clicks:    clicks,
-	})
+	respondJSON(w, http.StatusOK, link)
 	s.config.Logger.Info("link updated", "shortID", shortID, "duration", time.Since(start).String())
 }
 
@@ -412,6 +432,62 @@ func (s *Service) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, filePath)
 }
 
+// isSearch reports whether a link list request carries search parameters.
+func isSearch(r *http.Request) bool {
+	q := r.URL.Query()
+	for _, k := range []string{"q", "tag", "type", "limit", "cursor"} {
+		if q.Has(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// handleSearch serves a page of results as a plain array, with the next
+// cursor in X-Next-Cursor.
+func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request, linkType string) {
+	start := time.Now()
+	params := r.URL.Query()
+	q := Query{Type: linkType, Text: params.Get("q"), Tags: params["tag"]}
+
+	if v := params.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			s.respondError(w, NewError(err, http.StatusBadRequest, "limit must be a non-negative integer"))
+			return
+		}
+		q.Limit = n
+	}
+	if v := params.Get("cursor"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			s.respondError(w, NewError(err, http.StatusBadRequest, "cursor is invalid"))
+			return
+		}
+		q.Cursor = n
+	}
+
+	out, next, err := s.Search(r.Context(), q)
+	if err != nil {
+		s.respondError(w, err)
+		return
+	}
+	if next != 0 {
+		w.Header().Set("X-Next-Cursor", strconv.FormatUint(next, 10))
+	}
+	respondJSON(w, http.StatusOK, out)
+	s.config.Logger.Info("links searched", "type", linkType, "count", len(out), "duration", time.Since(start).String())
+}
+
+func (s *Service) handleTags(w http.ResponseWriter, r *http.Request) {
+	tags, err := s.Tags(r.Context(), r.URL.Query().Get("type"))
+	if err != nil {
+		s.respondError(w, NewError(err, http.StatusInternalServerError, "failed to list tags"))
+		return
+	}
+	respondJSON(w, http.StatusOK, tags)
+}
+
 // handleTypes returns registered processor type names (e.g. for create forms).
 func (s *Service) handleTypes(w http.ResponseWriter, _ *http.Request) {
 	respondJSON(w, http.StatusOK, s.registry.Types())
@@ -434,6 +510,7 @@ func (s *Service) withCORS(h http.HandlerFunc) http.HandlerFunc {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Next-Cursor")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)

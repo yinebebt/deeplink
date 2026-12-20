@@ -22,6 +22,19 @@ type Previewer interface {
 	Preview(payload *Link) any
 }
 
+// PageBuilder is implemented by processors whose page lists more than the
+// link itself, such as collections. The page renders <type>.html with the
+// returned data, or the data as JSON for ?format=json.
+type PageBuilder interface {
+	BuildPage(ctx context.Context, svc *Service, link *Link) (any, error)
+}
+
+// Unique is implemented by processors that save a URL once: a second create
+// with the same URL returns the first link and [ErrExists].
+type Unique interface {
+	UniqueByURL() bool
+}
+
 // Registry manages processors by type name.
 type Registry struct {
 	mu         sync.RWMutex

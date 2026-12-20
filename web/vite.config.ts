@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
         "/shorten": apiURL,
         "/links": apiURL,
         "/types": apiURL,
+        "/tags": apiURL,
         "/stats": apiURL,
         "^/[A-Za-z0-9_-]{6,}$": apiProxy,
       },

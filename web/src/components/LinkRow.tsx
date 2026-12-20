@@ -79,8 +79,8 @@ export function LinkRow({ link, onView, onEdit, onDelete }: Props) {
           <button
             type="button"
             className="copy-btn"
-            aria-label={copied ? "Copied" : "Copy short URL"}
-            title={copied ? "Copied!" : "Copy short URL"}
+            aria-label={copied ? "Copied" : "Copy short link"}
+            title={copied ? "Copied ✓" : "Copy short link"}
             onClick={copy}
           >
             {copied ? (

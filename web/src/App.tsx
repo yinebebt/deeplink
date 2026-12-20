@@ -1,20 +1,17 @@
 import { useEffect, useState } from "react";
 import Landing from "./components/Landing";
 import Dashboard from "./components/Dashboard";
+import Resources from "./components/Resources";
 import { SiteHeader } from "./components/SiteHeader";
 import { SiteFooter } from "./components/SiteFooter";
-
-// "#/app" → dashboard; anything else → landing.
-function route(): "app" | "home" {
-  return window.location.hash.replace(/^#/, "").startsWith("/app") ? "app" : "home";
-}
+import { currentView, type View } from "./hashRoute";
 
 export default function App() {
-  const [view, setView] = useState<"app" | "home">(route);
+  const [view, setView] = useState<View>(currentView);
 
   useEffect(() => {
     const onHash = () => {
-      const next = route();
+      const next = currentView();
       setView((prev) => {
         if (prev !== next) window.scrollTo({ top: 0, behavior: "auto" });
         return next;
@@ -26,9 +23,11 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <SiteHeader view={view === "app" ? "app" : "home"} />
+      <SiteHeader view={view} />
       <div className="page-enter app-content" key={view}>
-        {view === "app" ? <Dashboard /> : <Landing />}
+        {view === "app" && <Dashboard />}
+        {view === "resources" && <Resources />}
+        {view === "home" && <Landing />}
       </div>
       <SiteFooter />
     </div>
