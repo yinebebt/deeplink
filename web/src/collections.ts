@@ -14,13 +14,7 @@ export function collectionTags(c: LinkResponse): string[] {
   return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string") : [];
 }
 
-// False for collections of another type, such as the demo short links.
-export function listsResources(c: LinkResponse): boolean {
-  const t = c.metadata?.type;
-  return t === undefined || t === "" || t === RESOURCE;
-}
-
-// Collections, and the tags that put a resource on a public page.
+// Collections, and the tags that put a link on a public page.
 export function useCollections() {
   const [collections, setCollections] = useState<LinkResponse[]>([]);
   const apiKey = useApiKey();
@@ -41,6 +35,6 @@ export function useCollections() {
     void reload();
   }, [reload]);
 
-  const publicTags = [...new Set(collections.filter(listsResources).flatMap(collectionTags))];
+  const publicTags = [...new Set(collections.flatMap(collectionTags))];
   return { collections, publicTags, reload };
 }

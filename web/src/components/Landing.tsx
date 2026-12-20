@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useApiKey } from "../useApiKey";
 
 const GITHUB = "https://github.com/yinebebt/deeplink";
 
@@ -95,6 +96,7 @@ const STEPS = [
 ];
 
 export default function Landing() {
+  const signedIn = !!useApiKey();
   return (
     <div className="landing">
       <section className="lp-hero">
@@ -163,7 +165,7 @@ export default function Landing() {
         <Reveal delay={120}>
           <div className="lp-cta">
             <a className="btn btn-primary btn-lg" href="#/app">
-              Open the dashboard
+              {signedIn ? "Open the dashboard" : "See shared links"}
             </a>
             <a className="btn btn-lg" href={GITHUB} target="_blank" rel="noreferrer noopener">
               View on GitHub

@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useMenu } from "../useMenu";
 import type { LinkResponse } from "../types";
 
 interface Props {
   link: LinkResponse;
+  publicTags: string[];
   onView: (link: LinkResponse) => void;
+  onShare: (link: LinkResponse) => void;
   onEdit: (link: LinkResponse) => void;
   onDelete: (link: LinkResponse) => void;
 }
@@ -20,21 +23,9 @@ function prettyTarget(raw: string): string {
   }
 }
 
-export function LinkRow({ link, onView, onEdit, onDelete }: Props) {
-  const [open, setOpen] = useState(false);
+export function LinkRow({ link, publicTags, onView, onShare, onEdit, onDelete }: Props) {
+  const { open, setOpen, ref: menuRef } = useMenu();
   const [copied, setCopied] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
 
   const copy = async () => {
     try {
@@ -97,6 +88,19 @@ export function LinkRow({ link, onView, onEdit, onDelete }: Props) {
           <span className="meta-sep">→</span>
           <span className="target-host">{prettyTarget(link.url ?? "")}</span>
         </div>
+        {(link.tags?.length ?? 0) > 0 && (
+          <div className="resource-tags">
+            {link.tags!.map((t) => (
+              <span
+                key={t}
+                className={`tag-chip ${publicTags.includes(t) ? "public" : ""}`}
+                title={publicTags.includes(t) ? "Shared in a public collection" : undefined}
+              >
+                #{t}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <div className="click-badge" title={`${link.clicks} clicks`}>{link.clicks}</div>
       <div className="dot-menu" ref={menuRef}>
@@ -112,6 +116,9 @@ export function LinkRow({ link, onView, onEdit, onDelete }: Props) {
           <div className="dot-popover" role="menu">
             <button onClick={() => { setOpen(false); onView(link); }}>
               View details
+            </button>
+            <button onClick={() => { setOpen(false); onShare(link); }}>
+              Share…
             </button>
             <button onClick={() => { setOpen(false); onEdit(link); }}>
               Edit

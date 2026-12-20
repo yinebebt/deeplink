@@ -138,9 +138,10 @@ The `resource` subpackage adds two link types:
   description and image from the page (private addresses are never
   fetched), drops tracking parameters, and returns the existing link when
   the URL is already saved.
-- **`collection`**: a public page at its own short link, listing every
-  resource that has all of its `metadata.tags`, newest first;
-  `?format=json` returns the list. Delete it to take the page down.
+- **`collection`**: a public page at its own short link, listing every link
+  (short links and resources alike) that has all of its `metadata.tags`,
+  newest first; `?format=json` returns the list, and `GET /pages` lists
+  every collection at once. Delete it to take the page down.
 
 ```go
 import "github.com/yinebebt/deeplink/resource"
@@ -223,6 +224,7 @@ For per-channel campaign links and click reports from your agent, use the
 | GET | `/tags?type=` | Tags on live links, with counts |
 | GET | `/links/{type}/{shortID}` | Link detail with click count |
 | GET | `/stats/{shortID}` | Click analytics breakdowns |
+| GET | `/pages` | Public collections with their links (no key) |
 | GET | `/health` | Health check |
 
 When any store URL is set (`AndroidStoreURL`, `IOSStoreURL`, `WebFallbackURL`), these are also registered:
@@ -242,7 +244,7 @@ and `assetlinks.json` files in `<TemplateDir>/.well-known/`.
 [`.env.example`](.env.example) for the full list with defaults. Mutating
 endpoints, `GET /links`, `GET /stats/{id}`, `GET /tags` and `/mcp` always need the API key,
 sent as `Authorization: Bearer <key>` or `X-API-Key`; with no key set they
-return 401. Preview and redirect GETs stay public. Rotate the key if it has
+return 401. Preview and redirect GETs and `GET /pages` stay public. Rotate the key if it has
 ever been pasted into chat or committed.
 
 ### Rotating the key
@@ -307,7 +309,9 @@ the destination URL in search.
 ## Dashboard / site UI
 
 `web/` holds the landing page and dashboard (React + TypeScript, Vite). The Go
-package does not depend on it. Build it with the API's public URL and serve
+package does not depend on it. Visitors see the links in your public
+collections, under `DEEPLINK_SITE_NAME`; you sign in at `#/signin` with the API
+key to manage everything. Build it with the API's public URL and serve
 `web/dist` from the same host:
 
 ```bash

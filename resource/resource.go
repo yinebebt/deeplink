@@ -1,6 +1,6 @@
 // Package resource provides two link types: "resource", a link kept for
 // reference whose title, description and image are read from the page, and
-// "collection", a public page of resources by tag. It is a separate package
+// "collection", a public page of links by tag. It is a separate package
 // because it imports golang.org/x/net/html.
 package resource
 

@@ -1,8 +1,9 @@
+import { setApiKey } from "../api";
 import type { View } from "../hashRoute";
-
-const GITHUB = "https://github.com/yinebebt/deeplink";
+import { useApiKey } from "../useApiKey";
 
 export function SiteHeader({ view }: { view: View }) {
+  const signedIn = !!useApiKey();
   const inApp = view === "app" || view === "resources";
   return (
     <header className="site-header">
@@ -11,10 +12,7 @@ export function SiteHeader({ view }: { view: View }) {
           deeplink
         </a>
         <nav className="site-nav">
-          <a href={GITHUB} target="_blank" rel="noreferrer noopener">
-            GitHub
-          </a>
-          {inApp ? (
+          {inApp && signedIn && (
             <>
               <a href="#/app" aria-current={view === "app" ? "page" : undefined}>
                 Links
@@ -23,8 +21,13 @@ export function SiteHeader({ view }: { view: View }) {
                 Resources
               </a>
             </>
-          ) : (
-            <a href="#/app">Dashboard</a>
+          )}
+          {!inApp && view !== "signin" && <a href="#/app">{signedIn ? "Dashboard" : "Shared links"}</a>}
+          {inApp && !signedIn && <a href="#/signin">Sign in</a>}
+          {inApp && signedIn && (
+            <a href="#/app" onClick={() => setApiKey("")}>
+              Sign out
+            </a>
           )}
         </nav>
       </div>

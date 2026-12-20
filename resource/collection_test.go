@@ -29,6 +29,7 @@ func newCollectionService(t *testing.T) (*deeplink.Service, deeplink.Store) {
 	// No page fetches: resources here carry their own titles.
 	svc.Register(New(WithClient(&http.Client{Timeout: time.Millisecond})))
 	svc.Register(Collection{})
+	svc.Register(deeplink.RedirectProcessor{})
 	return svc, store
 }
 
@@ -137,6 +138,59 @@ func TestCollection_Page(t *testing.T) {
 	}
 	if rec := get(svc, "/"+goWeb); rec.Code != http.StatusNotFound {
 		t.Errorf("deleted collection status = %d, want 404", rec.Code)
+	}
+}
+
+// A collection lists short links and resources alike, never other collections.
+func TestCollection_ListsEveryLinkType(t *testing.T) {
+	t.Parallel()
+	svc, _ := newCollectionService(t)
+	ctx := context.Background()
+
+	site := mustCreate(t, svc, &deeplink.Link{Type: "redirect", URL: "https://me.test/", Title: "My site", Tags: []string{"about-me"}})
+	talk := mustCreate(t, svc, &deeplink.Link{Type: Type, URL: "https://talks.test/1", Title: "My talk", Tags: []string{"about-me"}})
+	about := mustCreate(t, svc, &deeplink.Link{Type: CollectionType, Title: "About me", Metadata: map[string]any{"tags": []string{"about-me"}}})
+	tags := []string{"about-me"}
+	if _, err := svc.Update(ctx, about, deeplink.LinkPatch{Tags: &tags}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := itemIDs(pageJSON(t, svc, about))
+	slices.Sort(got)
+	want := []string{site, talk}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("items = %v, want %v (no collections)", got, want)
+	}
+}
+
+// GET /pages lists every collection's public data, and nothing else.
+func TestCollection_PagesList(t *testing.T) {
+	t.Parallel()
+	svc, _ := newCollectionService(t)
+
+	site := mustCreate(t, svc, &deeplink.Link{Type: "redirect", URL: "https://me.test/", Title: "My site", Tags: []string{"about-me", "private-note"}})
+	mustCreate(t, svc, &deeplink.Link{Type: Type, URL: "https://go.dev/a", Title: "Unshared", Tags: []string{"go"}})
+	about := mustCreate(t, svc, &deeplink.Link{Type: CollectionType, Title: "About me", Metadata: map[string]any{"tags": []string{"about-me"}}})
+
+	rec := get(svc, "/pages")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var pages []CollectionPage
+	if err := json.Unmarshal(rec.Body.Bytes(), &pages); err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 1 || pages[0].ShortURL != "https://l.test/"+about || !slices.Equal(pages[0].Tags, []string{"about-me"}) {
+		t.Fatalf("pages = %+v, want only the about-me collection", pages)
+	}
+	if got := itemIDs(pages[0]); !slices.Equal(got, []string{site}) {
+		t.Fatalf("items = %v, want [%s]", got, site)
+	}
+	for _, leak := range []string{"Unshared", "private-note", "clicks"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("GET /pages exposes %q", leak)
+		}
 	}
 }
 

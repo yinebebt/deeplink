@@ -3,6 +3,7 @@ import { deleteLink } from "../api";
 import { collectionTags } from "../collections";
 import type { LinkResponse } from "../types";
 import { Modal } from "./Modal";
+import { useMenu } from "../useMenu";
 
 export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -25,7 +26,8 @@ export function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function CollectionList({ collections, onChange }: { collections: LinkResponse[]; onChange: () => void }) {
+// Public tags as a compact row of chips, each with its own menu.
+export function PublicTags({ collections, onChange }: { collections: LinkResponse[]; onChange: () => void }) {
   const [removing, setRemoving] = useState<LinkResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,47 +50,76 @@ export function CollectionList({ collections, onChange }: { collections: LinkRes
   };
 
   return (
-    <section className="collections">
-      <h2>Public collections</h2>
-      <div className="resource-list">
-        {collections.map((c) => (
-          <article key={c.short_id} className="resource-row">
-            <div className="resource-main">
-              <a className="resource-title" href={c.short_link} target="_blank" rel="noreferrer">
-                {c.title}
-              </a>
-              <div className="resource-meta">
-                <span>{collectionTags(c).map((t) => `#${t}`).join(" + ")}</span>
-                <span className="meta-sep">·</span>
-                <span>{c.clicks} views</span>
-              </div>
-            </div>
-            <div className="resource-actions">
-              <CopyButton text={c.short_link} />
-              <button type="button" className="btn btn-ghost danger" onClick={() => setRemoving(c)}>
-                Unpublish
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
+    <div className="public-tags">
+      <span className="public-tags-label">Public</span>
+      {collections.map((c) => (
+        <PublicTagChip key={c.short_id} collection={c} onMakePrivate={() => setRemoving(c)} />
+      ))}
       {removing && (
-        <Modal title="Unpublish collection?" onClose={() => setRemoving(null)}>
+        <Modal title="Make private?" onClose={() => setRemoving(null)}>
           {error && <div className="form-error">{error}</div>}
           <p>
-            The page for <strong>{removing.title}</strong> stops working at once. The saved links themselves stay.
+            The public page for <strong>{removing.title}</strong> stops working at once. Your links and their tags stay.
           </p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setRemoving(null)} disabled={busy}>
               Cancel
             </button>
             <button type="button" className="btn btn-danger" onClick={() => void remove()} disabled={busy}>
-              {busy ? "Unpublishing…" : "Unpublish"}
+              {busy ? "Making private…" : "Make private"}
             </button>
           </div>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }
 
+function PublicTagChip({ collection: c, onMakePrivate }: { collection: LinkResponse; onMakePrivate: () => void }) {
+  const { open, setOpen, ref } = useMenu();
+  const [copied, setCopied] = useState(false);
+  const run = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(c.short_link);
+      setCopied(true);
+      setTimeout(() => {
+        setCopied(false);
+        setOpen(false);
+      }, 900);
+    } catch {
+      // clipboard may be blocked
+    }
+  };
+
+  return (
+    <div className="dot-menu" ref={ref}>
+      <button
+        type="button"
+        className="tag-chip"
+        title={`${c.title} · ${c.clicks} views`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {collectionTags(c).map((t) => `#${t}`).join(" + ")} <span className="tag-count">⋯</span>
+      </button>
+      {open && (
+        <div className="dot-popover left" role="menu">
+          <button type="button" role="menuitem" onClick={() => void copy()}>
+            {copied ? "Copied ✓" : "Copy link"}
+          </button>
+          <button type="button" role="menuitem" onClick={run(() => window.open(c.short_link, "_blank", "noopener"))}>
+            Open page
+          </button>
+          <div className="menu-sep" />
+          <button type="button" role="menuitem" className="danger" onClick={run(onMakePrivate)}>
+            Make private
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

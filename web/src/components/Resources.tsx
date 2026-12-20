@@ -5,9 +5,8 @@ import { buildPatch } from "../patch";
 import type { LinkDraft, LinkResponse, TagCount } from "../types";
 import { RESOURCE, useCollections } from "../collections";
 import { useApiKey } from "../useApiKey";
-import { DEMO_RESOURCES, Demo } from "./Demo";
-import { ApiKeyInput } from "./ApiKeyInput";
-import { CollectionList } from "./Collections";
+import { PublicTags } from "./Collections";
+import { PublicLinks } from "./PublicLinks";
 import { LinkForm } from "./LinkForm";
 import { Modal } from "./Modal";
 import { ResourceRow } from "./ResourceRow";
@@ -171,10 +170,7 @@ export default function Resources() {
   if (!apiKey) {
     return (
       <main className="resources">
-        <div className="toolbar">
-          <ApiKeyInput />
-        </div>
-        <Demo collection={DEMO_RESOURCES} noun="resources" />
+        <PublicLinks />
       </main>
     );
   }
@@ -195,8 +191,9 @@ export default function Resources() {
             {saving ? "Saving…" : "Save"}
           </button>
         </form>
-        <ApiKeyInput />
       </div>
+
+      <PublicTags collections={collections} onChange={() => void reloadCollections()} />
 
       <input
         className="resources-search"
@@ -263,7 +260,6 @@ export default function Resources() {
         </button>
       )}
 
-      <CollectionList collections={collections} onChange={() => void reloadCollections()} />
 
 
       {dialog.kind === "share" && (

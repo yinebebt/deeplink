@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useMenu } from "../useMenu";
 import type { LinkResponse } from "../types";
 
 interface Props {
@@ -27,23 +28,8 @@ function savedOn(raw?: string): string {
 }
 
 export function ResourceRow({ link, highlight, activeTags, publicTags, onTag, onShare, onEdit, onDelete }: Props) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, ref: menuRef } = useMenu();
   const [copied, setCopied] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
 
   const copy = async () => {
     try {

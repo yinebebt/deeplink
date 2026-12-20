@@ -24,6 +24,8 @@ import (
 //	GET    /links/{type}/{shortID} single link with click count
 //	GET    /tags                 tags on live links with counts (?type=)
 //	GET    /types                registered processor type names
+//	GET    /pages                public pages (types that build one, such as
+//	                             collections) with their page data
 //	GET    /health               health check
 //
 // /links and /links/{type} search instead when given q, tag, type, limit or
@@ -43,6 +45,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /links/{type}/{shortID}", s.handleLinkDetail)
 	mux.HandleFunc("GET /tags", s.handleTags)
 	mux.HandleFunc("GET /types", s.handleTypes)
+	mux.HandleFunc("GET /pages", s.handlePages)
 	mux.HandleFunc("GET /health", handleHealth)
 
 	mux.HandleFunc("GET /stats/{shortID}", s.handleStats)
@@ -491,6 +494,38 @@ func (s *Service) handleTags(w http.ResponseWriter, r *http.Request) {
 // handleTypes returns registered processor type names (e.g. for create forms).
 func (s *Service) handleTypes(w http.ResponseWriter, _ *http.Request) {
 	respondJSON(w, http.StatusOK, s.registry.Types())
+}
+
+// maxPages caps the pages GET /pages lists per type.
+const maxPages = 100
+
+// handlePages lists the page data of every live link whose type is a
+// [PageBuilder]: what those links already publish, in one call.
+func (s *Service) handlePages(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	pages := []any{}
+	for _, typ := range s.registry.Types() {
+		builder, ok := s.registry.Get(typ).(PageBuilder)
+		if !ok {
+			continue
+		}
+		links, _, err := s.Search(ctx, Query{Type: typ, Limit: maxPages})
+		if err != nil {
+			s.respondError(w, err)
+			return
+		}
+		for _, link := range links {
+			data, err := builder.BuildPage(ctx, s, link.Link)
+			if err != nil {
+				s.respondError(w, err)
+				return
+			}
+			pages = append(pages, data)
+		}
+	}
+	// Not cached: a collection made private must leave the list at once.
+	w.Header().Set("Cache-Control", "no-cache")
+	respondJSON(w, http.StatusOK, pages)
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

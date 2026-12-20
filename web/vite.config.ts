@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
         "/types": apiURL,
         "/tags": apiURL,
         "/stats": apiURL,
+        "/pages": apiURL,
         "^/[A-Za-z0-9_-]{6,}$": apiProxy,
       },
     },

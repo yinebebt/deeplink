@@ -16,11 +16,8 @@ const CollectionType = "collection"
 // MaxCollectionItems caps the links listed on one collection page.
 const MaxCollectionItems = 200
 
-// Collection is a public page listing every live link that has all of its
-// tags, newest first.
-//
-// Metadata: "tags" (required) and "type" (the type listed, default
-// "resource").
+// Collection is a public page listing every live link, of any type, that
+// has all of its tags, newest first. Metadata: "tags" (required).
 type Collection struct{}
 
 var (
@@ -41,9 +38,6 @@ func (Collection) Process(_ context.Context, link *deeplink.Link) error {
 			"metadata.tags needs at least one tag")
 	}
 	link.SetMeta("tags", tags)
-	if link.Meta("type") == "" {
-		link.SetMeta("type", Type)
-	}
 	link.URL = ""
 	if link.Title == "" {
 		link.Title = "#" + strings.Join(tags, " #")
@@ -62,7 +56,7 @@ type CollectionPage struct {
 	Items       []CollectionItem `json:"items"`
 
 	// For the template only.
-	SiteName    string `json:"-"`
+	SiteName    string `json:"site_name,omitempty"`
 	Locale      string `json:"-"`
 	Lang        string `json:"-"`
 	TwitterSite string `json:"-"`
@@ -81,12 +75,7 @@ type CollectionItem struct {
 // BuildPage lists the collection's live members.
 func (Collection) BuildPage(ctx context.Context, svc *deeplink.Service, link *deeplink.Link) (any, error) {
 	tags := metaStrings(link.Metadata["tags"])
-	listType := link.Meta("type")
-	if listType == "" {
-		listType = Type
-	}
-
-	found, _, err := svc.Search(ctx, deeplink.Query{Type: listType, Tags: tags, Limit: MaxCollectionItems})
+	found, _, err := svc.Search(ctx, deeplink.Query{Tags: tags, Limit: MaxCollectionItems})
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +98,9 @@ func (Collection) BuildPage(ctx context.Context, svc *deeplink.Service, link *de
 		TwitterSite: cfg.TwitterSite,
 	}
 	for _, l := range found {
+		if l.Type == CollectionType {
+			continue // a collection never lists another
+		}
 		page.Items = append(page.Items, CollectionItem{
 			Title:       l.Title,
 			ShortURL:    l.ShortLink,
