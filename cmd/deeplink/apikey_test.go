@@ -41,6 +41,7 @@ func TestRequiresAPIKey(t *testing.T) {
 		{http.MethodGet, "/mcp", true},
 		{http.MethodPost, "/mcp", true},
 		{http.MethodGet, "/abc", false},
+		{http.MethodGet, "/pages", false},
 		{http.MethodGet, "/health", false},
 		{http.MethodGet, "/redirect", false},
 	}

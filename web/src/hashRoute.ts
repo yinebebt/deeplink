@@ -1,13 +1,14 @@
 // Routes live in the hash ("#/app/resources?q=go&tag=web") so the static host
 // needs no rewrites.
 
-export type View = "home" | "app" | "resources";
+export type View = "home" | "app" | "resources" | "signin";
 
 export function currentView(): View {
   const path = window.location.hash.replace(/^#/, "").split("?")[0];
   // /app/library: the view's old name.
   if (path.startsWith("/app/resources") || path.startsWith("/app/library")) return "resources";
   if (path.startsWith("/app")) return "app";
+  if (path.startsWith("/signin")) return "signin";
   return "home";
 }
 

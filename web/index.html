@@ -43,8 +43,9 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <!-- Replaced by the app on load; crawlers that don't run JavaScript read this. -->
-    <div id="root">
+    <div id="root"></div>
+    <!-- For crawlers that don't run JavaScript; browsers that do never draw it. -->
+    <noscript>
       <main>
         <h1>Short links that open the right app.</h1>
         <p>deeplink is an open-source Go library and self-hostable server for deep links.</p>
@@ -59,7 +60,7 @@
         </ul>
         <p><a href="https://github.com/yinebebt/deeplink">Source on GitHub</a> · <a href="https://pkg.go.dev/github.com/yinebebt/deeplink">Go reference</a></p>
       </main>
-    </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

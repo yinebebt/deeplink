@@ -251,8 +251,6 @@ main {
   text-align: center;
   font-size: 0.75rem;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-dim);
   margin-bottom: 0.5rem;
 }
@@ -295,7 +293,6 @@ main {
   font-family: var(--mono);
   font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
   color: var(--accent-hover);
   margin-bottom: 0.65rem;
 }
@@ -428,37 +425,6 @@ main {
 }
 .spin {
   animation: spin 0.9s linear infinite;
-}
-
-.api-key {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
-  font-size: 0.75rem;
-}
-.api-key input {
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  padding: 0.4rem 0.625rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  width: 180px;
-}
-.api-key input:focus {
-  outline: none;
-  border-color: var(--border-hover);
-}
-.api-key .status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-dim);
-}
-.api-key .status-dot.active {
-  background: #10b981;
 }
 
 .link-table {
@@ -761,8 +727,6 @@ label {
   font-size: 0.75rem;
   color: var(--text-dim);
   margin-bottom: 0.25rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   font-weight: 500;
 }
 input[type="text"],
@@ -862,8 +826,6 @@ textarea {
 .detail-label {
   font-size: 0.6875rem;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin-bottom: 0.25rem;
   font-weight: 500;
 }
@@ -899,12 +861,6 @@ textarea {
     flex-direction: column;
     align-items: stretch;
   }
-  .api-key {
-    margin-left: 0;
-  }
-  .api-key input {
-    width: 100%;
-  }
   .form-row {
     grid-template-columns: 1fr;
   }
@@ -928,8 +884,6 @@ textarea {
 
 .detail-section-title {
   font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--text-dim);
   margin-bottom: 0.75rem;
 }
@@ -1196,17 +1150,6 @@ textarea {
 
 /* ---- Collections ------------------------------------------------------- */
 
-.collections {
-  margin-top: 2rem;
-}
-.collections h2 {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-weight: 500;
-  margin-bottom: 0.5rem;
-}
 .share-note {
   font-size: 0.8125rem;
   color: var(--text-muted);
@@ -1221,8 +1164,6 @@ textarea {
 }
 .share-label {
   font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--text-dim);
   margin-bottom: 0.5rem;
 }
@@ -1253,8 +1194,6 @@ textarea {
   overflow-y: auto;
 }
 .share-option {
-  text-transform: none;
-  letter-spacing: normal;
   font-weight: 400;
   margin: 0;
   display: flex;
@@ -1285,13 +1224,59 @@ textarea {
   text-decoration: none;
 }
 
-/* ---- Demo for visitors without a key ---------------------------------- */
-
-.demo-note {
-  margin-bottom: 1rem;
-  padding: 0.625rem 0.875rem;
-  border: 1px dashed var(--border-hover);
-  border-radius: 8px;
-  font-size: 0.8125rem;
+/* ---- Public tags (owner) and public links (visitors) ---- */
+.public-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: -0.25rem 0 1rem;
+}
+.public-tags-label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-right: 0.25rem;
+}
+.dot-popover.left {
+  left: 0;
+  right: auto;
+}
+.public-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.public-owner {
   color: var(--text-muted);
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+/* ---- Sign in ---- */
+.signin {
+  display: flex;
+  justify-content: center;
+  padding-top: 4rem;
+}
+.signin-card {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.signin-card h1 {
+  font-size: 1.125rem;
+  margin: 0;
+}
+.signin-card p {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0;
 }

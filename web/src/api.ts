@@ -1,8 +1,8 @@
 import type {
-  CollectionPage,
   CreateResult,
   LinkDraft,
   LinkResponse,
+  PublicCollection,
   SearchPage,
   SearchParams,
   Stats,
@@ -72,13 +72,9 @@ async function requestWithHeaders<T>(
   return { body: (await response.json()) as T, headers: response.headers };
 }
 
-// Public collection JSON: needs no key and isn't counted as a click. Uses the
-// API host directly, since the dev proxy covers API routes only.
-export async function getCollection(shortID: string): Promise<CollectionPage> {
-  const base = API_BASE_URL || normalizeURL(import.meta.env.VITE_API_URL ?? "");
-  const response = await fetch(`${base}/${encodeURIComponent(shortID)}?format=json`);
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  return (await response.json()) as CollectionPage;
+// Public; needs no key.
+export function listPublicCollections(): Promise<PublicCollection[]> {
+  return request<PublicCollection[]>("/pages");
 }
 
 export function listLinks(): Promise<LinkResponse[]> {

@@ -34,6 +34,10 @@ in the server (the agent picks tags through MCP), browser extensions.
   click stats, expiry, PATCH, MCP and the dashboard. A separate collections
   table would have needed its own API, tools, screens and store support.
   `PageBuilder` is the one core addition, for pages that list other links.
+  A collection lists links of every type, so short links (an about-me page)
+  and saved resources can be shared the same way. `GET /pages` gathers every
+  collection for the dashboard's visitor view; it publishes nothing a
+  collection page doesn't.
 - **`GET /links` still returns an array.** The next-page cursor goes in
   `X-Next-Cursor`, so existing clients keep working.
 

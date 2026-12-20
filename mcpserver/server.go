@@ -100,8 +100,9 @@ func New(svc *deeplink.Service) *mcp.Server {
 			"To save a link for reference, use type resource: the title, description and image are read from the page, " +
 			"and a URL already saved returns the existing link with existing=true. " +
 			"Before tagging, call list_tags and reuse existing tags; 1 to 4 tags is usually right. " +
-			"To share a public page of saved links, use type collection with metadata.tags (links must carry all of them) " +
-			"and a title; it lists matching resources, newest first, and updates as links are tagged.",
+			"To share a public page of links, use type collection with metadata.tags (links must carry all of them) " +
+			"and a title; it lists every matching link, short links and resources alike, newest first, " +
+			"and updates as links are tagged.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, t.createLink)
 	mcp.AddTool(server, &mcp.Tool{

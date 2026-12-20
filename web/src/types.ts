@@ -56,8 +56,8 @@ export interface SearchPage {
   next: string | null;
 }
 
-// GET /{collection}?format=json
-export interface CollectionItem {
+// GET /pages: what each public collection publishes.
+export interface PublicItem {
   title: string;
   short_url: string;
   domain: string;
@@ -65,10 +65,11 @@ export interface CollectionItem {
   saved_at: string;
 }
 
-export interface CollectionPage {
+export interface PublicCollection {
   title: string;
   description?: string;
   short_url: string;
+  site_name?: string;
   tags: string[];
-  items: CollectionItem[];
+  items: PublicItem[];
 }

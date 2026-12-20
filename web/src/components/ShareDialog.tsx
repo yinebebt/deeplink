@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createLink, updateLink } from "../api";
-import { COLLECTION, collectionTags, listsResources } from "../collections";
+import { COLLECTION, collectionTags } from "../collections";
 import type { LinkResponse } from "../types";
 import { CopyButton } from "./Collections";
 import { Modal } from "./Modal";
@@ -18,8 +18,7 @@ type Choice = { kind: "collection"; c: LinkResponse } | { kind: "tag"; tag: stri
 
 // Sharing adds a collection's tag to the link, creating the collection if
 // the tag has none yet.
-export function ShareDialog({ link, collections: all, tags, onClose, onShared }: Props) {
-  const collections = all.filter(listsResources);
+export function ShareDialog({ link, collections, tags, onClose, onShared }: Props) {
   const shared = new Set(collections.filter((c) => collectionTags(c).length === 1).map((c) => collectionTags(c)[0]));
   const freeTags = tags.filter((t) => !shared.has(t));
   const hasOptions = collections.length > 0 || freeTags.length > 0;
@@ -118,7 +117,7 @@ export function ShareDialog({ link, collections: all, tags, onClose, onShared }:
                     onChange={() => setChoice({ kind: "tag", tag: t })}
                   />
                   <span>#{t}</span>
-                  <span className="share-hint">new public page</span>
+                  <span className="share-hint">publishes every #{t} link</span>
                 </label>
               ))}
               <label className="share-option">

@@ -240,7 +240,7 @@ func discoverTemplateDir(configured string) string {
 
 // withAPIKey puts keyring's key check on mutating requests (POST, PATCH,
 // DELETE), the dashboard list/stats GETs, and every /mcp request. Preview and
-// redirect GETs stay public.
+// redirect GETs, and the public pages list, stay public.
 func withAPIKey(next http.Handler, keys keyring.Store, logger *slog.Logger) http.Handler {
 	protected := keyring.Middleware(
 		keyring.New(keys, 0), // grace only matters to Rotate

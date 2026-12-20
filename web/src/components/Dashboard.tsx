@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiKeyInput } from "./ApiKeyInput";
 import { LinkForm } from "./LinkForm";
 import { LinkRow } from "./LinkRow";
 import { LinkDetail } from "./LinkDetail";
+import { PublicTags } from "./Collections";
+import { PublicLinks } from "./PublicLinks";
 import { Modal } from "./Modal";
+import { ShareDialog } from "./ShareDialog";
 import { createLink, deleteLink, listLinks, listTags, listTypes, updateLink } from "../api";
-import { RESOURCES_VIEW_TYPES } from "../collections";
+import { RESOURCES_VIEW_TYPES, useCollections } from "../collections";
 import { useApiKey } from "../useApiKey";
-import { DEMO_LINKS, Demo } from "./Demo";
 import { buildPatch } from "../patch";
 import type { LinkDraft, LinkResponse } from "../types";
 
@@ -15,6 +16,7 @@ type Modal =
   | { kind: "none" }
   | { kind: "create" }
   | { kind: "view"; link: LinkResponse }
+  | { kind: "share"; link: LinkResponse }
   | { kind: "edit"; link: LinkResponse }
   | { kind: "delete"; link: LinkResponse };
 
@@ -27,6 +29,7 @@ export default function Dashboard() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>({ kind: "none" });
   const [busy, setBusy] = useState(false);
+  const { collections, publicTags, reload: reloadCollections } = useCollections();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -118,10 +121,7 @@ export default function Dashboard() {
   if (!apiKey) {
     return (
       <main>
-        <div className="toolbar">
-          <ApiKeyInput />
-        </div>
-        <Demo collection={DEMO_LINKS} noun="short links" />
+        <PublicLinks />
       </main>
     );
   }
@@ -161,8 +161,9 @@ export default function Dashboard() {
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
           </svg>
         </button>
-        <ApiKeyInput />
       </div>
+
+      <PublicTags collections={collections} onChange={() => void reloadCollections()} />
 
       <div className="link-table">
         {links.length === 0 && !loading ? (
@@ -174,7 +175,9 @@ export default function Dashboard() {
               link={link}
               onView={(l) => openModal({ kind: "view", link: l })}
               onEdit={(l) => openModal({ kind: "edit", link: l })}
+              onShare={(l) => openModal({ kind: "share", link: l })}
               onDelete={(l) => openModal({ kind: "delete", link: l })}
+              publicTags={publicTags}
             />
           ))
         )}
@@ -205,6 +208,20 @@ export default function Dashboard() {
         </Modal>
       )}
 
+      {modal.kind === "share" && (
+        <ShareDialog
+          link={modal.link}
+          collections={collections}
+          tags={tagSuggestions}
+          onClose={closeModal}
+          onShared={() => {
+            listTags().then((t) => setTagSuggestions(t.map((x) => x.tag)), () => {});
+            void reloadCollections();
+            void reload();
+          }}
+        />
+      )}
+
       {modal.kind === "edit" && (
         <Modal title="Edit link" onClose={closeModal}>
           <LinkForm
@@ -214,6 +231,7 @@ export default function Dashboard() {
             types={types}
             initial={modal.link}
             tagSuggestions={tagSuggestions}
+            publicTags={publicTags}
             onSubmit={handleEdit}
             onCancel={closeModal}
           />
