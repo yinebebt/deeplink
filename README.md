@@ -1,7 +1,8 @@
 # deeplink
 
 Short link generation, click analytics, link expiry, and OG preview pages for Go,
-with MCP tools so AI clients can manage links too.
+plus tags, search and public collections for keeping links, and MCP tools so AI
+clients can manage links too.
 Pluggable processors; in-memory, Redis, or SQLite storage; one dependency in the core.
 
 [![CI](https://github.com/yinebebt/deeplink/actions/workflows/ci.yml/badge.svg)](https://github.com/yinebebt/deeplink/actions/workflows/ci.yml)
@@ -116,6 +117,43 @@ curl -X POST http://localhost:8090/shorten \
 
 Omit `expires_at` for a link that never expires.
 
+## Tags and search
+
+Links can carry `tags` (lowercase, deduplicated; up to 20, each up to 32
+characters). `Service.Search` matches words in the title, description, URL
+and tags, and filters by tags, type and exact URL:
+
+```go
+links, next, err := service.Search(ctx, deeplink.Query{Type: "resource", Text: "generics", Tags: []string{"go"}})
+```
+
+SQLite searches with FTS5. Its index is rebuilt at every start, so existing
+databases need no migration. Other stores are scanned, up to 500 links.
+
+## Resources and collections
+
+The `resource` subpackage adds two link types:
+
+- **`resource`**: a link kept for reference. Saving one fills in the title,
+  description and image from the page (private addresses are never
+  fetched), drops tracking parameters, and returns the existing link when
+  the URL is already saved.
+- **`collection`**: a public page at its own short link, listing every
+  resource that has all of its `metadata.tags`, newest first;
+  `?format=json` returns the list. Delete it to take the page down.
+
+```go
+import "github.com/yinebebt/deeplink/resource"
+
+service.Register(resource.New())
+service.Register(resource.Collection{})
+```
+
+Collections render `templates/default/collection.html`. Your own processor
+can render a `<type>.html` page the same way by implementing
+`deeplink.PageBuilder`. In the dashboard, Resources (`#/app/resources`) saves,
+searches and shares them.
+
 ## Click analytics
 
 Every resolved visit is captured off the redirect path and flushed in the
@@ -141,7 +179,10 @@ tools, built on the official [Go SDK](https://github.com/modelcontextprotocol/go
 
 | Tool | Does |
 | --- | --- |
-| `create_link` | Create a short link with optional preview fields and expiry |
+| `create_link` | Create a short link with optional preview fields, tags and expiry |
+| `search_links` | Find links by words and tags |
+| `update_link` | Change a link's URL, title, description, image or tags |
+| `list_tags` | Tags in use, with counts |
 | `get_link` | Destination, preview fields, and click count |
 | `list_links` | Links with click counts, optionally by type (default 50) |
 | `link_stats` | Click breakdowns by platform, referrer, and day |
@@ -172,12 +213,14 @@ For per-channel campaign links and click reports from your agent, use the
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/shorten` | Create a short link |
+| POST | `/shorten` | Create a short link (`?dry_run=true` returns it without saving) |
 | PATCH | `/{shortID}` | Update mutable fields on a link |
 | DELETE | `/{shortID}` | Soft-delete a link (3h grace) |
 | GET | `/{shortID}` | Preview page (or 302 redirect) |
 | GET | `/links` | All links across types (dashboard data source) |
 | GET | `/links/{type}` | List links by type |
+| GET | `/links?q=&tag=&type=&limit=&cursor=` | Search; the next page's cursor is in `X-Next-Cursor` |
+| GET | `/tags?type=` | Tags on live links, with counts |
 | GET | `/links/{type}/{shortID}` | Link detail with click count |
 | GET | `/stats/{shortID}` | Click analytics breakdowns |
 | GET | `/health` | Health check |
@@ -197,7 +240,7 @@ and `assetlinks.json` files in `<TemplateDir>/.well-known/`.
 
 `cmd/deeplink` reads its configuration from environment variables — see
 [`.env.example`](.env.example) for the full list with defaults. Mutating
-endpoints, `GET /links`, `GET /stats/{id}` and `/mcp` always need the API key,
+endpoints, `GET /links`, `GET /stats/{id}`, `GET /tags` and `/mcp` always need the API key,
 sent as `Authorization: Bearer <key>` or `X-API-Key`; with no key set they
 return 401. Preview and redirect GETs stay public. Rotate the key if it has
 ever been pasted into chat or committed.
@@ -220,10 +263,11 @@ Not available with the memory store.
 ## Templates
 
 The default templates live in `templates/default/`; copy them and point
-`TemplateDir` at the copy to customize. They render the
-[preview metadata](#link-preview-metadata) fields plus `{{.ShortURL}}`,
+`TemplateDir` at the copy to customize. `link.html` and `preview.html` render
+the [preview metadata](#link-preview-metadata) fields plus `{{.ShortURL}}`,
 `{{.Lang}}`, and the store-fallback URLs (`{{.AndroidStoreURL}}`,
-`{{.IOSStoreURL}}`, `{{.WebFallbackURL}}`).
+`{{.IOSStoreURL}}`, `{{.WebFallbackURL}}`). A `<type>.html` renders the pages
+of a `deeplink.PageBuilder` type, such as `collection.html`.
 
 The default `link.html` tries the destination first (so an installed app
 opens via its Universal/App Link) and, after a short timeout, falls back to
@@ -262,13 +306,21 @@ the destination URL in search.
 
 ## Dashboard / site UI
 
-The demo UI is on the [`web`](https://github.com/yinebebt/deeplink/tree/web) branch.
+`web/` holds the landing page and dashboard (React + TypeScript, Vite). The Go
+package does not depend on it. Build it with the API's public URL and serve
+`web/dist` from the same host:
+
+```bash
+cd web && npm ci
+VITE_API_URL=https://link.example.com npm run build
+```
 
 ## Development
 
 ```bash
 go test ./...          # run tests
 go run ./cmd/deeplink  # standalone server (SQLite by default)
+cd web && npm run dev  # dashboard on :5173, proxied to the server on :8090
 ```
 
 ## License

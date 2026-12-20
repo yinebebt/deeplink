@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/yinebebt/deeplink"
@@ -20,7 +21,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-var _ deeplink.Store = (*Store)(nil)
+var (
+	_ deeplink.Store    = (*Store)(nil)
+	_ deeplink.Searcher = (*Store)(nil)
+)
 
 // Store is a SQLite-backed link store with analytics.
 type Store struct {
@@ -80,13 +84,49 @@ CREATE TABLE IF NOT EXISTS click_events (
 	day      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_events_short ON click_events(short_id);
+CREATE INDEX IF NOT EXISTS idx_links_url ON links(json_extract(payload, '$.url'));
+CREATE TABLE IF NOT EXISTS link_tags (
+	short_id TEXT NOT NULL,
+	tag      TEXT NOT NULL,
+	PRIMARY KEY (short_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_link_tags_tag ON link_tags(tag, short_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS links_fts USING fts5(
+	short_id UNINDEXED, title, description, url, tags,
+	tokenize = 'porter unicode61'
+);
+`
+
+// rebuildIndex refills link_tags and links_fts from links. It runs at every
+// open, so a stale index (older binary, crash) is fixed on restart.
+const rebuildIndex = `
+DELETE FROM link_tags;
+INSERT OR IGNORE INTO link_tags (short_id, tag)
+	SELECT l.short_id, j.value FROM links l, json_each(l.payload, '$.tags') j WHERE j.type = 'text';
+DELETE FROM links_fts;
+INSERT INTO links_fts (short_id, title, description, url, tags)
+	SELECT short_id,
+		json_extract(payload, '$.title'),
+		json_extract(payload, '$.description'),
+		json_extract(payload, '$.url'),
+		(SELECT group_concat(value, ' ') FROM json_each(payload, '$.tags'))
+	FROM links;
 `
 
 func (s *Store) init(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
-	return nil
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin index rebuild: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, rebuildIndex); err != nil {
+		return fmt.Errorf("rebuild search index: %w", err)
+	}
+	return tx.Commit()
 }
 
 func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
@@ -121,8 +161,41 @@ ON CONFLICT(short_id) DO UPDATE SET
 	if createdAt == "" {
 		createdAt = nowUTC()
 	}
-	if _, err := s.db.ExecContext(ctx, q, id, payload.Type, string(data), createdAt, nullable(payload.ExpiresAt)); err != nil {
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin save: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, q, id, payload.Type, string(data), createdAt, nullable(payload.ExpiresAt)); err != nil {
 		return fmt.Errorf("save payload: %w", err)
+	}
+	if err := indexLink(ctx, tx, id, payload); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit save: %w", err)
+	}
+	return nil
+}
+
+// indexLink replaces id's rows in link_tags and links_fts.
+func indexLink(ctx context.Context, tx *sql.Tx, id string, l *deeplink.Link) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM link_tags WHERE short_id = ?`, id); err != nil {
+		return fmt.Errorf("clear tags: %w", err)
+	}
+	for _, tag := range l.Tags {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO link_tags (short_id, tag) VALUES (?, ?)`, id, tag); err != nil {
+			return fmt.Errorf("insert tag: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM links_fts WHERE short_id = ?`, id); err != nil {
+		return fmt.Errorf("clear search row: %w", err)
+	}
+	const ins = `INSERT INTO links_fts (short_id, title, description, url, tags) VALUES (?, ?, ?, ?, ?)`
+	if _, err := tx.ExecContext(ctx, ins, id, l.Title, l.Description, l.URL, strings.Join(l.Tags, " ")); err != nil {
+		return fmt.Errorf("insert search row: %w", err)
 	}
 	return nil
 }
@@ -192,6 +265,8 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 func (s *Store) purge(ctx context.Context, id string) {
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM links WHERE short_id = ?`, id)
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM click_events WHERE short_id = ?`, id)
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM link_tags WHERE short_id = ?`, id)
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM links_fts WHERE short_id = ?`, id)
 }
 
 // IncrClickBy adds delta to the click count and returns the new value. A

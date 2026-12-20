@@ -9,7 +9,7 @@ description: Create tracked short links with social preview cards and read their
 
 ## 1. Check the connection
 
-Look for the deeplink MCP tools: `create_link`, `get_link`, `list_links`, `link_stats`, `delete_link`, `list_types`. Call `list_types` once to confirm the server answers.
+Look for the deeplink MCP tools: `create_link`, `get_link`, `list_links`, `search_links`, `update_link`, `link_stats`, `delete_link`, `list_types`, `list_tags`. Call `list_types` once to confirm the server answers.
 
 If the tools are missing, the user needs a running server. Walk them through it, then stop and ask them to restart their agent:
 
@@ -43,13 +43,14 @@ When the user wants links for something they're promoting:
    - `title`, `description`: the preview card. Title under ~60 characters, description under ~155. Write for the person scrolling past, not for SEO.
    - `image_url`: only if the user has one; PNG, JPG or WebP, ideally 1200×630.
    - `expires_at`: RFC 3339, only for time-limited offers or events. It must be in the future.
+   - `tags`: the campaign name and the channel (e.g. `spring-launch`, `x`), so `search_links` finds the set later.
 4. Return a table: channel, short URL, expiry. Keep the short IDs; they are what the stats call needs.
 
 ## 3. Report performance
 
 When asked how links did:
 
-1. `list_links` to find them (match on title or destination if the user doesn't give IDs).
+1. `search_links` to find them (by words in the title or destination, or by a campaign tag), or `list_links` for everything.
 2. `link_stats` for each relevant link.
 3. Report:
    - Total clicks per link, ranked.
@@ -68,4 +69,4 @@ Click counts are flushed in the background, so a click from the last second or t
 
 - Requires the user to run their own deeplink server; this skill does not host links.
 - Analytics are clicks only: no conversions, no unique-visitor counts.
-- `create_link` creates; editing a link's fields is done over the HTTP API (`PATCH /{shortID}`), not MCP.
+- `update_link` changes a link's destination, preview fields or tags; it cannot change its type or expiry.

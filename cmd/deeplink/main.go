@@ -21,6 +21,7 @@ import (
 	"github.com/yinebebt/deeplink"
 	"github.com/yinebebt/deeplink/mcpserver"
 	"github.com/yinebebt/deeplink/redisstore"
+	"github.com/yinebebt/deeplink/resource"
 	"github.com/yinebebt/deeplink/sqlitestore"
 	"github.com/yinebebt/keyring"
 )
@@ -86,6 +87,8 @@ func run() error {
 	}
 	defer service.Close() //nolint:errcheck
 	service.Register(deeplink.RedirectProcessor{})
+	service.Register(resource.New())
+	service.Register(resource.Collection{})
 
 	if err := seedAPIKey(ctx, keyStore, os.Getenv("DEEPLINK_API_KEY"), logger); err != nil {
 		return err
@@ -268,6 +271,9 @@ func requiresAPIKey(method, path string) bool {
 			return true
 		}
 		if p == "/stats" || strings.HasPrefix(p, "/stats/") {
+			return true
+		}
+		if p == "/tags" {
 			return true
 		}
 	}

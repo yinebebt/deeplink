@@ -12,8 +12,11 @@ seed.sh
 /cmd/deeplink/deeplink
 /example/custom/custom
 
-# SPA lives on the `web` branch; ignore a local leftover tree on main.
-/web/
+# Dashboard SPA (web/)
+/web/node_modules
+/web/dist
+/web/*.log
+.env*.local
 
 *.db
 *.db-shm

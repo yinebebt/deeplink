@@ -23,6 +23,9 @@ func (e *Error) Unwrap() error {
 var (
 	ErrInvalidType = &Error{Code: http.StatusBadRequest, Message: "invalid link type"}
 	ErrNotFound    = &Error{Code: http.StatusNotFound, Message: "link not found"}
+	// ErrExists means a [Unique] type already has a link for the URL.
+	// [Service.Create] returns it with the existing short URL.
+	ErrExists = &Error{Code: http.StatusConflict, Message: "link already exists"}
 )
 
 // NewError wraps an error with an HTTP status code and message.

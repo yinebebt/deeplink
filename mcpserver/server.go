@@ -23,15 +23,45 @@ type (
 
 	createLinkInput struct {
 		URL         string         `json:"url,omitempty" jsonschema:"destination URL (http or https); required by the redirect type"`
-		Type        string         `json:"type,omitempty" jsonschema:"link type from list_types; defaults to redirect"`
-		Title       string         `json:"title,omitempty" jsonschema:"title for the preview card"`
-		Description string         `json:"description,omitempty" jsonschema:"description for the preview card"`
+		Type        string         `json:"type,omitempty" jsonschema:"link type from list_types; defaults to redirect. Use resource for links kept for reference"`
+		Title       string         `json:"title,omitempty" jsonschema:"title for the preview card; resource links fill it from the page when empty"`
+		Description string         `json:"description,omitempty" jsonschema:"description for the preview card; resource links fill it from the page when empty"`
 		ImageURL    string         `json:"image_url,omitempty" jsonschema:"preview image URL: PNG, JPG, or WebP, ideally 1200x630"`
+		Tags        []string       `json:"tags,omitempty" jsonschema:"labels for search, lowercase; prefer tags already returned by list_tags"`
 		ExpiresAt   string         `json:"expires_at,omitempty" jsonschema:"RFC 3339 time in the future after which the link stops resolving"`
 		Metadata    map[string]any `json:"metadata,omitempty" jsonschema:"fields specific to the link type"`
 	}
 	createLinkOutput struct {
 		ShortURL string `json:"short_url"`
+		Existing bool   `json:"existing,omitempty" jsonschema:"true when this URL was already saved as a resource; nothing new was created"`
+	}
+
+	searchLinksInput struct {
+		Q      string   `json:"q,omitempty" jsonschema:"words to match in title, description, URL and tags; #word filters by tag"`
+		Tags   []string `json:"tags,omitempty" jsonschema:"only links carrying all of these tags"`
+		Type   string   `json:"type,omitempty" jsonschema:"only links of this type, e.g. resource"`
+		Limit  int      `json:"limit,omitempty" jsonschema:"maximum number of links to return; default 50"`
+		Cursor uint64   `json:"cursor,omitempty" jsonschema:"next_cursor from a previous call, for the next page"`
+	}
+	searchLinksOutput struct {
+		Links      []deeplink.LinkResponse `json:"links"`
+		NextCursor uint64                  `json:"next_cursor,omitempty"`
+	}
+
+	updateLinkInput struct {
+		ShortID     string    `json:"short_id" jsonschema:"short ID, or the full short URL"`
+		URL         *string   `json:"url,omitempty" jsonschema:"new destination URL"`
+		Title       *string   `json:"title,omitempty" jsonschema:"new title"`
+		Description *string   `json:"description,omitempty" jsonschema:"new description"`
+		ImageURL    *string   `json:"image_url,omitempty" jsonschema:"new preview image URL"`
+		Tags        *[]string `json:"tags,omitempty" jsonschema:"replaces all tags; an empty list removes them"`
+	}
+
+	listTagsInput struct {
+		Type string `json:"type,omitempty" jsonschema:"only tags on links of this type; all types when empty"`
+	}
+	listTagsOutput struct {
+		Tags []deeplink.TagCount `json:"tags"`
 	}
 
 	linkRef struct {
@@ -65,10 +95,30 @@ func New(svc *deeplink.Service) *mcp.Server {
 	notDestructive := false
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "create_link",
-		Description: "Create a short link with an optional preview card and expiry. Returns the short URL.",
+		Name: "create_link",
+		Description: "Create a short link with an optional preview card, tags and expiry. Returns the short URL. " +
+			"To save a link for reference, use type resource: the title, description and image are read from the page, " +
+			"and a URL already saved returns the existing link with existing=true. " +
+			"Before tagging, call list_tags and reuse existing tags; 1 to 4 tags is usually right. " +
+			"To share a public page of saved links, use type collection with metadata.tags (links must carry all of them) " +
+			"and a title; it lists matching resources, newest first, and updates as links are tagged.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, t.createLink)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "search_links",
+		Description: "Find saved links by words in their title, description, URL or tags, and by tags. Newest first unless words rank them.",
+		Annotations: readOnly,
+	}, t.searchLinks)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "update_link",
+		Description: "Change a link's URL, title, description, image or tags. Only the fields given change; tags replaces the whole list.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
+	}, t.updateLink)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_tags",
+		Description: "List the tags in use with how many links carry each, most used first.",
+		Annotations: readOnly,
+	}, t.listTags)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_link",
 		Description: "Get a link's destination, preview fields, and click count.",
@@ -115,6 +165,7 @@ func (t *tools) createLink(ctx context.Context, _ *mcp.CallToolRequest, in creat
 		Title:       in.Title,
 		Description: in.Description,
 		ImageURL:    in.ImageURL,
+		Tags:        in.Tags,
 		ExpiresAt:   in.ExpiresAt,
 		Metadata:    in.Metadata,
 	}
@@ -123,10 +174,49 @@ func (t *tools) createLink(ctx context.Context, _ *mcp.CallToolRequest, in creat
 	}
 
 	shortURL, err := t.svc.Create(ctx, link)
+	if errors.Is(err, deeplink.ErrExists) {
+		return nil, createLinkOutput{ShortURL: shortURL, Existing: true}, nil
+	}
 	if err != nil {
 		return nil, createLinkOutput{}, t.toolError("create_link", err)
 	}
 	return nil, createLinkOutput{ShortURL: shortURL}, nil
+}
+
+func (t *tools) searchLinks(ctx context.Context, _ *mcp.CallToolRequest, in searchLinksInput) (*mcp.CallToolResult, searchLinksOutput, error) {
+	links, next, err := t.svc.Search(ctx, deeplink.Query{
+		Type:   in.Type,
+		Text:   in.Q,
+		Tags:   in.Tags,
+		Limit:  in.Limit,
+		Cursor: in.Cursor,
+	})
+	if err != nil {
+		return nil, searchLinksOutput{}, t.toolError("search_links", err)
+	}
+	return nil, searchLinksOutput{Links: links, NextCursor: next}, nil
+}
+
+func (t *tools) updateLink(ctx context.Context, _ *mcp.CallToolRequest, in updateLinkInput) (*mcp.CallToolResult, deeplink.LinkResponse, error) {
+	link, err := t.svc.Update(ctx, in.ShortID, deeplink.LinkPatch{
+		URL:         in.URL,
+		Title:       in.Title,
+		Description: in.Description,
+		ImageURL:    in.ImageURL,
+		Tags:        in.Tags,
+	})
+	if err != nil {
+		return nil, deeplink.LinkResponse{}, t.toolError("update_link", err)
+	}
+	return nil, link, nil
+}
+
+func (t *tools) listTags(ctx context.Context, _ *mcp.CallToolRequest, in listTagsInput) (*mcp.CallToolResult, listTagsOutput, error) {
+	tags, err := t.svc.Tags(ctx, in.Type)
+	if err != nil {
+		return nil, listTagsOutput{}, t.toolError("list_tags", err)
+	}
+	return nil, listTagsOutput{Tags: tags}, nil
 }
 
 func (t *tools) getLink(ctx context.Context, _ *mcp.CallToolRequest, in linkRef) (*mcp.CallToolResult, deeplink.LinkResponse, error) {
