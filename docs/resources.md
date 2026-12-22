@@ -38,6 +38,10 @@ in the server (the agent picks tags through MCP), browser extensions.
   and saved resources can be shared the same way. `GET /pages` gathers every
   collection for the dashboard's visitor view; it publishes nothing a
   collection page doesn't.
+- **A page's order lives on the collection.** `metadata.order` holds short
+  IDs, so each page has its own order and no store changes were needed.
+  Links not in it, such as ones saved since, come first, newest first; IDs
+  of links that left the page are ignored and dropped on the next save.
 - **`GET /links` still returns an array.** The next-page cursor goes in
   `X-Next-Cursor`, so existing clients keep working.
 

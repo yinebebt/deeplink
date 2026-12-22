@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMenu } from "../useMenu";
 import type { LinkResponse } from "../types";
+import { RowTags } from "./RowTags";
 
 interface Props {
   link: LinkResponse;
   highlight?: boolean;
   activeTags: string[];
-  publicTags: string[];
   onTag: (tag: string) => void;
   onShare: (link: LinkResponse) => void;
   onEdit: (link: LinkResponse) => void;
@@ -27,7 +27,7 @@ function savedOn(raw?: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function ResourceRow({ link, highlight, activeTags, publicTags, onTag, onShare, onEdit, onDelete }: Props) {
+export function ResourceRow({ link, highlight, activeTags, onTag, onShare, onEdit, onDelete }: Props) {
   const { open, setOpen, ref: menuRef } = useMenu();
   const [copied, setCopied] = useState(false);
 
@@ -63,21 +63,7 @@ export function ResourceRow({ link, highlight, activeTags, publicTags, onTag, on
           <span title={`${link.clicks} clicks on the short link`}>{link.clicks} clicks</span>
         </div>
         {link.description && <p className="resource-desc">{link.description}</p>}
-        {(link.tags?.length ?? 0) > 0 && (
-          <div className="resource-tags">
-            {link.tags!.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className={`tag-chip ${activeTags.includes(t) ? "active" : ""} ${publicTags.includes(t) ? "public" : ""}`}
-                onClick={() => onTag(t)}
-                title={publicTags.includes(t) ? "Shared in a public collection" : `Filter by #${t}`}
-              >
-                #{t}
-              </button>
-            ))}
-          </div>
-        )}
+        <RowTags tags={link.tags} filtered={activeTags} onTag={onTag} />
       </div>
       <div className="dot-menu" ref={menuRef}>
         <button type="button" className="dot-btn" aria-label="Actions" aria-expanded={open} onClick={() => setOpen((v) => !v)}>

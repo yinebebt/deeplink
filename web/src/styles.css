@@ -861,6 +861,10 @@ textarea {
     flex-direction: column;
     align-items: stretch;
   }
+  /* In a column its 320px basis would become its height. */
+  .toolbar .quick-save {
+    flex: none;
+  }
   .form-row {
     grid-template-columns: 1fr;
   }
@@ -967,13 +971,10 @@ textarea {
   margin-bottom: 0.75rem;
 }
 
-.tag-cloud,
-.resource-tags {
+.tag-cloud {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
-}
-.tag-cloud {
   margin-bottom: 1rem;
 }
 .tag-chip {
@@ -1001,23 +1002,33 @@ textarea {
 .tag-chip.public::after {
   content: "public";
   font-size: 0.625rem;
-  color: #10b981;
+  color: var(--text-dim);
 }
 .tag-count {
   color: var(--text-dim);
 }
-
-.resources-status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  min-height: 2rem;
-}
-.resources-status .subtitle {
-  margin: 0;
+.tag-status {
   text-align: left;
-  flex: 1;
+  margin: 0 0 0.75rem;
+}
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.row-tag {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.row-tag:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .resource-list {
@@ -1150,6 +1161,51 @@ textarea {
 
 /* ---- Collections ------------------------------------------------------- */
 
+.arrange-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.arrange-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  cursor: grab;
+}
+.arrange-row:last-child {
+  border-bottom: none;
+}
+.arrange-row.dragging {
+  opacity: 0.4;
+}
+.arrange-handle {
+  color: var(--text-dim);
+}
+.arrange-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arrange-domain {
+  margin-left: 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.arrange-row .btn {
+  padding: 0.15rem 0.45rem;
+}
+
 .share-note {
   font-size: 0.8125rem;
   color: var(--text-muted);
@@ -1225,21 +1281,26 @@ textarea {
 }
 
 /* ---- Public tags (owner) and public links (visitors) ---- */
-.public-tags {
+.page-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem;
-  margin: -0.25rem 0 1rem;
+  gap: 0.25rem;
+  margin: -0.25rem 0 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
 }
-.public-tags-label {
+.page-actions .page-label {
   font-size: 0.75rem;
-  color: var(--text-dim);
-  margin-right: 0.25rem;
+  color: var(--text-muted);
+  margin-right: auto;
 }
-.dot-popover.left {
-  left: 0;
-  right: auto;
+.page-actions .btn {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  text-decoration: none;
 }
 .public-head {
   display: flex;
