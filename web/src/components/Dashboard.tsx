@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { LinkForm } from "./LinkForm";
 import { LinkRow } from "./LinkRow";
 import { LinkDetail } from "./LinkDetail";
-import { PublicTags } from "./Collections";
 import { PublicLinks } from "./PublicLinks";
 import { Modal } from "./Modal";
 import { ShareDialog } from "./ShareDialog";
+import { TagBar } from "./TagBar";
 import { createLink, deleteLink, listLinks, listTags, listTypes, updateLink } from "../api";
-import { RESOURCES_VIEW_TYPES, useCollections } from "../collections";
+import { RESOURCES_VIEW_TYPES, countTags, findPage, inPageOrder, useCollections } from "../collections";
 import { useApiKey } from "../useApiKey";
 import { buildPatch } from "../patch";
 import type { LinkDraft, LinkResponse } from "../types";
@@ -29,6 +29,7 @@ export default function Dashboard() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>({ kind: "none" });
   const [busy, setBusy] = useState(false);
+  const [activeTags, setActiveTags] = useState<string[]>([]);
   const { collections, publicTags, reload: reloadCollections } = useCollections();
 
   const reload = useCallback(async () => {
@@ -58,6 +59,13 @@ export default function Dashboard() {
   }, [reload, apiKey]);
 
   const totalClicks = links.reduce((sum, l) => sum + l.clicks, 0);
+  const publicPage = findPage(collections, activeTags);
+  const shown = inPageOrder(
+    links.filter((l) => activeTags.every((t) => l.tags?.includes(t))),
+    publicPage,
+  );
+  const toggleTag = (tag: string) =>
+    setActiveTags((cur) => (cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag]));
 
   const openModal = (m: Modal) => {
     setModalError(null);
@@ -163,13 +171,28 @@ export default function Dashboard() {
         </button>
       </div>
 
-      <PublicTags collections={collections} onChange={() => void reloadCollections()} />
+      <TagBar
+        counts={countTags(links)}
+        active={activeTags}
+        collections={collections}
+        page={publicPage}
+        status={
+          activeTags.length > 0
+            ? `${shown.length} matching ${shown.length === 1 ? "link" : "links"}`
+            : ""
+        }
+        onToggle={toggleTag}
+        onSelect={setActiveTags}
+        onCollectionsChange={() => void reloadCollections()}
+      />
 
       <div className="link-table">
-        {links.length === 0 && !loading ? (
-          <div className="empty-state">No links yet. Create one with the button above.</div>
+        {shown.length === 0 && !loading ? (
+          <div className="empty-state">
+            {activeTags.length > 0 ? "No links here carry these tags." : "No links yet. Create one with the button above."}
+          </div>
         ) : (
-          links.map((link) => (
+          shown.map((link) => (
             <LinkRow
               key={link.short_id}
               link={link}
@@ -177,7 +200,8 @@ export default function Dashboard() {
               onEdit={(l) => openModal({ kind: "edit", link: l })}
               onShare={(l) => openModal({ kind: "share", link: l })}
               onDelete={(l) => openModal({ kind: "delete", link: l })}
-              publicTags={publicTags}
+              activeTags={activeTags}
+              onTag={toggleTag}
             />
           ))
         )}

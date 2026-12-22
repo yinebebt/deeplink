@@ -194,6 +194,49 @@ func TestCollection_PagesList(t *testing.T) {
 	}
 }
 
+func TestCollection_Order(t *testing.T) {
+	t.Parallel()
+	svc, _ := newCollectionService(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, &deeplink.Link{Type: Type, URL: "https://go.dev/a", Title: "A", Tags: []string{"go"}})
+	b := mustCreate(t, svc, &deeplink.Link{Type: Type, URL: "https://go.dev/b", Title: "B", Tags: []string{"go"}})
+	c := mustCreate(t, svc, &deeplink.Link{Type: Type, URL: "https://go.dev/c", Title: "C", Tags: []string{"go"}})
+	coll := mustCreate(t, svc, &deeplink.Link{Type: CollectionType, Metadata: map[string]any{
+		// Repeats, blanks and unknown IDs are dropped or ignored.
+		"tags": []string{"go"}, orderKey: []any{c, "gone", a, " ", c},
+	}})
+
+	stored, err := svc.Get(ctx, coll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := metaStrings(stored.Metadata[orderKey]); strings.Join(got, ",") != c+",gone,"+a {
+		t.Errorf("stored order = %v, want [%s gone %s]", got, c, a)
+	}
+
+	// b is not arranged, so it comes first; then c, a.
+	if got := itemIDs(pageJSON(t, svc, coll)); strings.Join(got, ",") != b+","+c+","+a {
+		t.Fatalf("items = %v, want [%s %s %s]", got, b, c, a)
+	}
+
+	// Reordering replaces the list; an empty one goes back to newest first.
+	meta := map[string]any{"tags": []string{"go"}, orderKey: []string{a, b, c}}
+	if _, err := svc.Update(ctx, coll, deeplink.LinkPatch{Metadata: meta}); err != nil {
+		t.Fatal(err)
+	}
+	if got := itemIDs(pageJSON(t, svc, coll)); strings.Join(got, ",") != a+","+b+","+c {
+		t.Fatalf("after update items = %v, want [%s %s %s]", got, a, b, c)
+	}
+	if _, err := svc.Update(ctx, coll, deeplink.LinkPatch{Metadata: map[string]any{"tags": []string{"go"}, orderKey: []string{}}}); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ = svc.Get(ctx, coll)
+	if _, ok := stored.Metadata[orderKey]; ok {
+		t.Errorf("empty order kept: %v", stored.Metadata[orderKey])
+	}
+}
+
 func pageJSON(t *testing.T, svc *deeplink.Service, id string) CollectionPage {
 	t.Helper()
 	rec := get(svc, "/"+id+"?format=json")

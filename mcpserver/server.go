@@ -102,7 +102,9 @@ func New(svc *deeplink.Service) *mcp.Server {
 			"Before tagging, call list_tags and reuse existing tags; 1 to 4 tags is usually right. " +
 			"To share a public page of links, use type collection with metadata.tags (links must carry all of them) " +
 			"and a title; it lists every matching link, short links and resources alike, newest first, " +
-			"and updates as links are tagged.",
+			"and updates as links are tagged. " +
+			"metadata.order (short IDs) fixes the order at creation; links not in it come first, newest first, " +
+			"and the owner can rearrange the page in the dashboard.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, t.createLink)
 	mcp.AddTool(server, &mcp.Tool{

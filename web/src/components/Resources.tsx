@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createLink, deleteLink, listTags, searchLinks, updateLink } from "../api";
+import { createLink, deleteLink, searchLinks, updateLink } from "../api";
 import { hashFor, hashParams } from "../hashRoute";
 import { buildPatch } from "../patch";
 import type { LinkDraft, LinkResponse, TagCount } from "../types";
-import { RESOURCE, useCollections } from "../collections";
+import { COLLECTION, PAGE_ITEMS, RESOURCE, filterTags, findPage, inPageOrder, linkTagCounts, useCollections } from "../collections";
 import { useApiKey } from "../useApiKey";
-import { PublicTags } from "./Collections";
 import { PublicLinks } from "./PublicLinks";
 import { LinkForm } from "./LinkForm";
 import { Modal } from "./Modal";
 import { ResourceRow } from "./ResourceRow";
 import { ShareDialog } from "./ShareDialog";
+import { TagBar } from "./TagBar";
 
 const TYPE = RESOURCE;
 const PATH = "/app/resources";
+const PAGE_SIZE = 50;
 
 type Dialog =
   | { kind: "none" }
@@ -23,7 +24,7 @@ type Dialog =
 
 function readFilters() {
   const p = hashParams();
-  return { q: p.get("q") ?? "", tags: p.getAll("tag") };
+  return { q: p.get("q") ?? "", tags: filterTags(p.getAll("tag")) };
 }
 
 function filterHash(q: string, tags: string[]): string {
@@ -50,6 +51,9 @@ export default function Resources() {
   const [busy, setBusy] = useState(false);
   const searchSeq = useRef(0);
   const { collections, publicTags, reload: reloadCollections } = useCollections();
+  const searchTags = filterTags(filters.tags, filters.q);
+  const publicPage = findPage(collections, searchTags);
+  const isPage = Boolean(publicPage);
   const apiKey = useApiKey();
 
   // Back/forward and tag clicks change the hash; typing replaces it.
@@ -64,7 +68,7 @@ export default function Resources() {
   }, []);
 
   const refreshTags = useCallback(() => {
-    if (apiKey) listTags(TYPE).then(setTagCounts, () => {});
+    if (apiKey) linkTagCounts().then(setTagCounts, () => {});
   }, [apiKey]);
 
   const runSearch = useCallback(async (cursor?: string) => {
@@ -77,16 +81,21 @@ export default function Resources() {
     setLoading(true);
     setError(null);
     try {
-      const page = await searchLinks({ type: TYPE, q: filters.q, tags: filters.tags, limit: 50, cursor });
+      // A tag filter matches every link type, as a public page does.
+      const byTag = filterTags(filters.tags, filters.q).length > 0;
+      // A filter that is a public page loads all its links, to show its order.
+      const limit = isPage ? PAGE_ITEMS : PAGE_SIZE;
+      const page = await searchLinks({ type: byTag ? undefined : TYPE, q: filters.q, tags: filters.tags, limit, cursor });
       if (seq !== searchSeq.current) return; // a newer search started
-      setLinks((prev) => (cursor ? [...prev, ...page.links] : page.links));
+      const found = byTag ? page.links.filter((l) => l.type !== COLLECTION) : page.links;
+      setLinks((prev) => (cursor ? [...prev, ...found] : found));
       setNext(page.next);
     } catch (e) {
       if (seq === searchSeq.current) setError((e as Error).message);
     } finally {
       if (seq === searchSeq.current) setLoading(false);
     }
-  }, [filters, apiKey]);
+  }, [filters, isPage, apiKey]);
 
   useEffect(() => {
     const t = setTimeout(() => void runSearch(), 250);
@@ -193,8 +202,6 @@ export default function Resources() {
         </form>
       </div>
 
-      <PublicTags collections={collections} onChange={() => void reloadCollections()} />
-
       <input
         className="resources-search"
         type="search"
@@ -204,31 +211,16 @@ export default function Resources() {
         aria-label="Search saved links"
       />
 
-      {tagCounts.length > 0 && (
-        <div className="tag-cloud">
-          {tagCounts.map(({ tag, count }) => (
-            <button
-              key={tag}
-              type="button"
-              className={`tag-chip ${filters.tags.includes(tag) ? "active" : ""} ${publicTags.includes(tag) ? "public" : ""}`}
-              onClick={() => toggleTag(tag)}
-            >
-              #{tag} <span className="tag-count">{count}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="resources-status">
-        <span className="subtitle">
-          {loading ? "searching…" : `${links.length}${next ? "+" : ""} ${filtering ? "matching" : "saved"} ${links.length === 1 && !next ? "link" : "links"}`}
-        </span>
-        {filtering && (
-          <button type="button" className="btn btn-ghost" onClick={() => (window.location.hash = filterHash("", []))}>
-            Clear filters
-          </button>
-        )}
-      </div>
+      <TagBar
+        counts={tagCounts}
+        active={filters.tags}
+        collections={collections}
+        page={publicPage}
+        status={loading ? "searching…" : `${links.length}${next ? "+" : ""} ${filtering ? "matching" : "saved"} ${links.length === 1 && !next ? "link" : "links"}`}
+        onToggle={toggleTag}
+        onSelect={(tags) => (window.location.hash = filterHash("", tags))}
+        onCollectionsChange={() => void reloadCollections()}
+      />
 
       {error && <div className="error-banner">{error}</div>}
 
@@ -238,13 +230,12 @@ export default function Resources() {
             {filtering ? "Nothing matches. Try fewer words or tags." : "Nothing saved yet. Paste a link above."}
           </div>
         ) : (
-          links.map((link) => (
+          inPageOrder(links, publicPage).map((link) => (
             <ResourceRow
               key={link.short_id}
               link={link}
               highlight={link.short_id === highlight}
-              activeTags={filters.tags}
-              publicTags={publicTags}
+              activeTags={searchTags}
               onTag={toggleTag}
               onEdit={(l) => setDialog({ kind: "edit", link: l })}
               onShare={(l) => setDialog({ kind: "share", link: l })}

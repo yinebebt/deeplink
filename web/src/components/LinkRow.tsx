@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useMenu } from "../useMenu";
 import type { LinkResponse } from "../types";
+import { RowTags } from "./RowTags";
 
 interface Props {
   link: LinkResponse;
-  publicTags: string[];
+  activeTags: string[];
+  onTag: (tag: string) => void;
   onView: (link: LinkResponse) => void;
   onShare: (link: LinkResponse) => void;
   onEdit: (link: LinkResponse) => void;
@@ -23,7 +25,7 @@ function prettyTarget(raw: string): string {
   }
 }
 
-export function LinkRow({ link, publicTags, onView, onShare, onEdit, onDelete }: Props) {
+export function LinkRow({ link, activeTags, onTag, onView, onShare, onEdit, onDelete }: Props) {
   const { open, setOpen, ref: menuRef } = useMenu();
   const [copied, setCopied] = useState(false);
 
@@ -88,19 +90,7 @@ export function LinkRow({ link, publicTags, onView, onShare, onEdit, onDelete }:
           <span className="meta-sep">→</span>
           <span className="target-host">{prettyTarget(link.url ?? "")}</span>
         </div>
-        {(link.tags?.length ?? 0) > 0 && (
-          <div className="resource-tags">
-            {link.tags!.map((t) => (
-              <span
-                key={t}
-                className={`tag-chip ${publicTags.includes(t) ? "public" : ""}`}
-                title={publicTags.includes(t) ? "Shared in a public collection" : undefined}
-              >
-                #{t}
-              </span>
-            ))}
-          </div>
-        )}
+        <RowTags tags={link.tags} filtered={activeTags} onTag={onTag} />
       </div>
       <div className="click-badge" title={`${link.clicks} clicks`}>{link.clicks}</div>
       <div className="dot-menu" ref={menuRef}>

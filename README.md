@@ -140,8 +140,10 @@ The `resource` subpackage adds two link types:
   the URL is already saved.
 - **`collection`**: a public page at its own short link, listing every link
   (short links and resources alike) that has all of its `metadata.tags`,
-  newest first; `?format=json` returns the list, and `GET /pages` lists
-  every collection at once. Delete it to take the page down.
+  newest first. Set `metadata.order` to short IDs (the dashboard's Arrange
+  order does) to fix the order; links not in it come first. `?format=json`
+  returns the list, and `GET /pages` lists every collection at once. Delete
+  it to take the page down.
 
 ```go
 import "github.com/yinebebt/deeplink/resource"
